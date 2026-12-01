@@ -46,6 +46,7 @@ function PickOrAdd({
   noneValue,
   newPlaceholder,
   initial,
+  newFirst = false,
 }: {
   name: string;
   options: Choice[];
@@ -53,6 +54,8 @@ function PickOrAdd({
   noneValue: string;
   newPlaceholder: string;
   initial?: string;
+  // "+ Add new…" at the top of the list instead of the bottom, so a long list needn't be scrolled to add one.
+  newFirst?: boolean;
 }) {
   const [value, setValue] = useState(initial ?? noneValue);
   // Editing an old log: keep its value selectable even if it isn't in the saved list.
@@ -60,13 +63,14 @@ function PickOrAdd({
   return (
     <>
       <select name={name} value={value} onChange={(e) => setValue(e.target.value)} style={inputStyle}>
+        {newFirst && <option value="__new__">+ Add new…</option>}
         <option value={noneValue}>{noneLabel}</option>
         {all.map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
           </option>
         ))}
-        <option value="__new__">+ Add new…</option>
+        {!newFirst && <option value="__new__">+ Add new…</option>}
       </select>
       {value === "__new__" && (
         <input type="text" name={`${name}New`} required placeholder={newPlaceholder} style={{ ...inputStyle, marginTop: 6 }} />
@@ -279,6 +283,7 @@ function LogForm({
           ) : (
             <PickOrAdd
               name="taskNumber"
+              newFirst
               options={taskNumbers.map((t) => ({ value: t, label: t }))}
               noneLabel="— None —"
               noneValue=""
@@ -645,6 +650,24 @@ export default function LogSection({
         <div style={{ border: "1px solid var(--border)", borderRadius: 10, padding: 14, marginBottom: 12, background: "var(--surface-2)" }}>
           <div style={{ fontWeight: 700, marginBottom: 4 }}>Which task request are you working under today?</div>
           <p style={{ color: "var(--muted)", fontSize: "0.8rem", marginBottom: 10 }}>Pick it and the daily logs for that task request will show up.</p>
+          {/* A new task request goes first, so a long list never has to be scrolled to add one. */}
+          {!readOnly && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const t = typedTask.trim();
+                if (t) chooseTask(t);
+              }}
+              style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14, alignItems: "center" }}
+            >
+              <span style={{ fontSize: "0.78rem", fontWeight: 700, textTransform: "uppercase", color: "var(--muted)" }}>New task request</span>
+              <input value={typedTask} onChange={(e) => setTypedTask(e.target.value)} placeholder="Type it here, e.g. 070.58526" style={{ ...inputStyle, flex: 1, minWidth: 200 }} />
+              <button type="submit" disabled={!typedTask.trim()} style={{ ...addBtnStyle, opacity: typedTask.trim() ? 1 : 0.5 }}>
+                Use this one
+              </button>
+            </form>
+          )}
+          {!!taskNumbers.length && <div style={{ fontSize: "0.72rem", fontWeight: 700, textTransform: "uppercase", color: "var(--muted)", marginBottom: 8 }}>Or pick one (newest first)</div>}
           <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
             {taskNumbers.map((t) => (
               <button key={t} onClick={() => chooseTask(t)} style={{ ...addBtnStyle, padding: "14px 18px", fontSize: "1rem", minHeight: 48 }}>
@@ -655,22 +678,6 @@ export default function LogSection({
               </button>
             ))}
           </div>
-          {!readOnly && (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                const t = typedTask.trim();
-                if (t) chooseTask(t);
-              }}
-              style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12, alignItems: "center" }}
-            >
-              <span style={{ fontSize: "0.78rem", color: "var(--muted)" }}>Not in the list?</span>
-              <input value={typedTask} onChange={(e) => setTypedTask(e.target.value)} placeholder="Type the task request, e.g. 070.58526" style={{ ...inputStyle, flex: 1, minWidth: 200 }} />
-              <button type="submit" disabled={!typedTask.trim()} style={{ ...addBtnStyle, opacity: typedTask.trim() ? 1 : 0.5 }}>
-                Use this one
-              </button>
-            </form>
-          )}
         </div>
       )}
       {pickMode && !needsPick && (

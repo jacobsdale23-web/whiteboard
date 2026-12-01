@@ -73,7 +73,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
     db.select().from(lineItems).where(eq(lineItems.projectId, id)),
     db.select().from(jsaForms).where(eq(jsaForms.projectId, id)),
     db.select().from(leakNumbers).where(eq(leakNumbers.projectId, id)),
-    db.select({ taskNumber: billingTasks.taskNumber, closed: billingTasks.closed }).from(billingTasks).where(eq(billingTasks.projectId, id)),
+    db.select({ taskNumber: billingTasks.taskNumber, closed: billingTasks.closed, createdAt: billingTasks.createdAt }).from(billingTasks).where(eq(billingTasks.projectId, id)),
     isOm ? db.select().from(omReports).where(eq(omReports.projectId, id)) : Promise.resolve([] as typeof omReports.$inferSelect[]),
     // Last day of daily logs already billed on a pay application (everyone sees the date, not the money).
     isTm ? Promise.resolve([] as { logTo: string | null }[]) : db.select({ logTo: payApps.logTo }).from(payApps).where(eq(payApps.projectId, id)),
@@ -414,8 +414,9 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
         leakNumbers={projectLeakNumbers
           .map((l) => ({ value: l.leakNumber, label: l.address ? `${l.leakNumber} — ${l.address}` : l.leakNumber, task: l.taskNumber }))
           .sort((a, b) => b.value.localeCompare(a.value, undefined, { numeric: true }))}
-        taskNumbers={projectTaskNumbers.filter((t) => !t.closed).map((t) => t.taskNumber).sort()}
-        closedTaskNumbers={projectTaskNumbers.filter((t) => t.closed).map((t) => t.taskNumber).sort()}
+        // Newest task request first (added most recently; the task number breaks ties, since Atmos numbers rise over time).
+        taskNumbers={newestFirst(projectTaskNumbers.filter((t) => !t.closed))}
+        closedTaskNumbers={newestFirst(projectTaskNumbers.filter((t) => t.closed))}
         // A job with several task requests (one Atmos job for all of them): foremen pick their task request before seeing logs.
         multiTask={projectTaskNumbers.length >= 2}
         people={people.names}
@@ -429,6 +430,12 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
     </div>
   );
 }
+
+const newestFirst = (tasks: { taskNumber: string; createdAt: Date }[]) =>
+  tasks
+    .slice()
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.taskNumber.localeCompare(a.taskNumber, undefined, { numeric: true }))
+    .map((t) => t.taskNumber);
 
 function Fact({ label, value }: { label: string; value: string }) {
   return (
