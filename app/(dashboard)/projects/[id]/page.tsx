@@ -414,9 +414,9 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
         leakNumbers={projectLeakNumbers
           .map((l) => ({ value: l.leakNumber, label: l.address ? `${l.leakNumber} — ${l.address}` : l.leakNumber, task: l.taskNumber }))
           .sort((a, b) => b.value.localeCompare(a.value, undefined, { numeric: true }))}
-        // Newest task request first (added most recently; the task number breaks ties, since Atmos numbers rise over time).
-        taskNumbers={newestFirst(projectTaskNumbers.filter((t) => !t.closed))}
-        closedTaskNumbers={newestFirst(projectTaskNumbers.filter((t) => t.closed))}
+        // Most recent task request first (see newestFirst).
+        taskNumbers={newestFirst(projectTaskNumbers.filter((t) => !t.closed), projectLogs)}
+        closedTaskNumbers={newestFirst(projectTaskNumbers.filter((t) => t.closed), projectLogs)}
         // A job with several task requests (one Atmos job for all of them): foremen pick their task request before seeing logs.
         multiTask={projectTaskNumbers.length >= 2}
         people={people.names}
@@ -431,11 +431,22 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
   );
 }
 
-const newestFirst = (tasks: { taskNumber: string; createdAt: Date }[]) =>
-  tasks
+// Most recent first: a task request counts as recent from the day it was added or last worked (its latest daily log),
+// whichever is later, by day. Within a day (or among task requests nobody has touched) the higher number comes first,
+// since Atmos task numbers rise over time.
+const newestFirst = (tasks: { taskNumber: string; createdAt: Date }[], logs: { taskNumber: string | null; date: string }[]) => {
+  const lastLog = new Map<string, string>();
+  for (const l of logs) if (l.taskNumber && l.date > (lastLog.get(l.taskNumber) || "")) lastLog.set(l.taskNumber, l.date);
+  const day = (t: { taskNumber: string; createdAt: Date }) => {
+    const added = t.createdAt.toLocaleDateString("en-CA", { timeZone: "America/Chicago" });
+    const worked = lastLog.get(t.taskNumber) || "";
+    return worked > added ? worked : added;
+  };
+  return tasks
     .slice()
-    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.taskNumber.localeCompare(a.taskNumber, undefined, { numeric: true }))
+    .sort((a, b) => day(b).localeCompare(day(a)) || b.taskNumber.localeCompare(a.taskNumber, undefined, { numeric: true }))
     .map((t) => t.taskNumber);
+};
 
 function Fact({ label, value }: { label: string; value: string }) {
   return (
