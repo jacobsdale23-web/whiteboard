@@ -253,7 +253,7 @@ function LogForm({
         <input type="date" name="date" required style={inputStyle} value={date} onChange={(e) => setDate(e.target.value)} />
       </Field>
       <Field label="Leak Number">
-        <PickOrAdd name="leakNumber" options={leakChoices} noneLabel="N/A" noneValue="N/A" newPlaceholder="New leak number" initial={initial?.leakNumber} />
+        <PickOrAdd name="leakNumber" newFirst options={leakChoices} noneLabel="N/A" noneValue="N/A" newPlaceholder="New leak number" initial={initial?.leakNumber} />
       </Field>
       <datalist id={listId}>
         {people.map((n) => (
