@@ -59,6 +59,7 @@ function pipeFields(prefix: string, which: "main" | "service"): OmField[] {
     { key: k("installedFt"), label: "Installed (ft)", type: "text" },
     { key: k("installedType"), label: "Installed type", type: "text" },
     { key: k("batch"), label: "Batch number", type: "text", na: true },
+    ...(which === "main" ? [{ key: "dr11", label: "DR 11", type: "text" } as OmField] : []),
     { key: k("efv"), label: which === "main" ? "EFV" : "EFV # (service)", type: "text" },
   ];
 }
@@ -214,6 +215,8 @@ export const OM_SECTIONS: Record<string, OmSection> = {
       { key: "oldMeterNumber", label: "Old meter number", type: "text" },
       { key: "oldMeterReading", label: "Old meter reading", type: "text" },
       { key: "oldMeterType", label: "Old meter type", type: "text" },
+      { key: "meterDate", label: "Date", type: "date" },
+      { key: "meterTime", label: "Time", type: "time" },
       { key: "outsideContractor", label: "Outside contractor?", type: "yesno" },
       { key: "contractorName", label: "Name of contractor", type: "text", showIf: { key: "outsideContractor", equals: "Yes" } },
     ],
@@ -221,13 +224,14 @@ export const OM_SECTIONS: Record<string, OmSection> = {
 };
 
 // Order the sections print in, whatever order they were added.
-const SECTION_ORDER = ["survey", "leak", "excavation", "riser", "kind", "pipe", "pipeService", "pressure", "plastic", "meter", "materials"];
+const SECTION_ORDER = ["survey", "leak", "excavation", "kind", "pipe", "pipeService", "pressure", "plastic", "meter", "riser", "materials"];
 
-// The standard sheet, in its own order (excavation joins in when the leak's cause is Excavation). Materials used is
-// the one extra box: for billing, not on the paper sheet.
-const SHEET = ["leak", "kind", "pipe", "pipeService", "pressure", "plastic", "meter", "materials"];
-// Sections an older report may have carried besides the sheet.
-export const OPTIONAL_SECTIONS = ["riser"];
+// The standard sheet, in its own order (excavation joins in when the leak's cause is Excavation). Riser check,
+// materials used, DR 11 and the meter date and time are our own additions: not on the paper sheet, so they don't print
+// on the pipeline safety copy.
+const SHEET = ["leak", "kind", "pipe", "pipeService", "pressure", "plastic", "meter", "riser", "materials"];
+// Sections a report can carry besides the sheet (none now).
+export const OPTIONAL_SECTIONS: string[] = [];
 
 // Signed off at the bottom of every report (name of tech and signature are stored on their own).
 export const OM_SIGNOFF_FIELDS: OmField[] = [{ key: "completedBy", label: "Completed by", type: "text" }];
