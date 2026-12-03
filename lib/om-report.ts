@@ -236,7 +236,7 @@ export const OM_NARRATIVE: OmField = { key: "narrative", label: "Describe what h
 
 // The closing free-text box. Repair-type jobs ask what was done and require it; a job survey just takes notes.
 export type OmNarrative = { title: string; label: string; required: boolean; missing: string };
-const DEFAULT_NARRATIVE: OmNarrative = { title: "What was done", label: OM_NARRATIVE.label, required: true, missing: "Describe what happened and how the work was done." };
+const DEFAULT_NARRATIVE: OmNarrative = { title: "Describe what happened", label: OM_NARRATIVE.label, required: true, missing: "Describe what happened and how the work was done." };
 
 export type OmJobType = { id: string; label: string; blurb: string; sections: string[]; preset?: OmData; narrative?: Partial<OmNarrative> };
 

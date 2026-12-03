@@ -210,6 +210,23 @@ export default function OmReportForm({
 
           {renderSections(afterNarrative)}
 
+          <Bar title="Sign-off" />
+          <div style={gridStyle}>
+            {jobType !== "survey" &&
+              OM_SIGNOFF_FIELDS.map((f) => (
+                <Field key={f.key} label={f.label} required wide>
+                  <input type="text" list={listId} autoComplete="off" placeholder="Pick a name or type a new one" value={typeof data[f.key] === "string" ? (data[f.key] as string) : ""} onChange={(e) => setValue(f.key, e.target.value)} style={inputStyle} />
+                </Field>
+              ))}
+            <Field label="Name of tech" required wide>
+              <input type="text" list={listId} autoComplete="off" placeholder="Pick a name or type a new one" value={technician} onChange={(e) => setTechnician(e.target.value)} style={inputStyle} />
+            </Field>
+          </div>
+          <label style={labelStyle}>
+            Signature{jobType !== "survey" && <span style={{ color: "var(--danger)" }}> *</span>}
+          </label>
+          <SignaturePad value={signature} onChange={setSignature} />
+
           <Bar title={`Pictures (${photos.length}/${MAX_OM_PHOTOS})`} />
           <input ref={cameraRef} type="file" accept="image/*" capture="environment" aria-label="Take a photo" style={hiddenInput} onChange={(e) => void addPhoto(e.target.files?.[0])} />
           <input ref={libraryRef} type="file" accept="image/*" aria-label="Choose a photo" style={hiddenInput} onChange={(e) => void addPhoto(e.target.files?.[0])} />
@@ -244,23 +261,6 @@ export default function OmReportForm({
               </div>
             ))}
           </div>
-
-          <Bar title="Sign-off" />
-          <div style={gridStyle}>
-            {jobType !== "survey" &&
-              OM_SIGNOFF_FIELDS.map((f) => (
-                <Field key={f.key} label={f.label} required wide>
-                  <input type="text" list={listId} autoComplete="off" placeholder="Pick a name or type a new one" value={typeof data[f.key] === "string" ? (data[f.key] as string) : ""} onChange={(e) => setValue(f.key, e.target.value)} style={inputStyle} />
-                </Field>
-              ))}
-            <Field label="Name of tech" required wide>
-              <input type="text" list={listId} autoComplete="off" placeholder="Pick a name or type a new one" value={technician} onChange={(e) => setTechnician(e.target.value)} style={inputStyle} />
-            </Field>
-          </div>
-          <label style={labelStyle}>
-            Signature{jobType !== "survey" && <span style={{ color: "var(--danger)" }}> *</span>}
-          </label>
-          <SignaturePad value={signature} onChange={setSignature} />
 
       {error && <p style={{ color: "var(--danger)", fontSize: "0.85rem", margin: "12px 0" }}>{error}</p>}
       {!error && missing.length > 0 && <p style={{ color: "var(--muted)", fontSize: "0.8rem", margin: "12px 0" }}>Still needed: {missing.join(", ")}.</p>}
