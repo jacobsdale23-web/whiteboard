@@ -16,6 +16,7 @@ import QuoteCard from "./quote-card";
 import BidReference from "./bid-reference";
 import ProjectDocuments from "./project-documents";
 import OmReportSection from "./om-report-section";
+import { upgradeOmData } from "@/lib/om-report";
 import { sortedPayApps, rollupAt } from "@/lib/sov";
 
 // White Board's own billed-to-date (pay apps) and cost (receipts, expenses and
@@ -391,7 +392,7 @@ export default async function ProjectDetailPage({ params }: { params: Promise<{ 
               date: r.date,
               jobType: r.jobType,
               extras: r.extras || [],
-              data: r.data || {},
+              data: upgradeOmData(r.data || {}),
               photos: r.photos || [],
               technician: r.technician,
               signature: r.signature,

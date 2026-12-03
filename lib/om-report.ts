@@ -13,6 +13,7 @@ export type OmField = {
   showIf?: { key: string; equals: string }; // only asked when another answer is this
   officeOnly?: boolean; // only admins fill it in
   placeholder?: string;
+  na?: boolean; // required items that don't apply to every job can be answered "N/A" with one tap
 };
 
 export type OmSection = { id: string; title: string; hint?: string; fields: OmField[] };
@@ -26,7 +27,7 @@ export const MAX_OM_PHOTOS = 10;
 
 // Always asked, whatever the job. The date is its own column.
 export const OM_HEADER_FIELDS: OmField[] = [
-  { key: "area", label: "Area", type: "text", placeholder: "e.g. Livingston" },
+  { key: "area", label: "Area", type: "text", placeholder: "e.g. Livingston", na: true },
   { key: "customerName", label: "Customer name", type: "text" },
   { key: "phone", label: "Phone number", type: "text" },
   { key: "address", label: "Address", type: "text", wide: true },
@@ -35,6 +36,31 @@ export const OM_HEADER_FIELDS: OmField[] = [
 
 const YESNO = ["Yes", "No"];
 const CONDITION = ["Good", "Fair", "Poor"];
+
+// The paper form has the same boxes twice, once for the main and once for the service. Service answers are kept under
+// "svc_" keys. Pipe to soil, volts and batch number are the boxes pipeline safety requires.
+function pipeFields(prefix: string, which: "main" | "service"): OmField[] {
+  const k = (key: string) => prefix + key;
+  return [
+    { key: k("exposed"), label: which === "main" ? "Was the pipe exposed?" : "Was the service pipe exposed?", type: "yesno" },
+    { key: k("pipeType"), label: "Existing type of pipe", type: "choice", wide: true, options: ["Cast iron", "Steel", "PE", "PVC", "Other"] },
+    { key: k("pipeTypeOther"), label: "Other type", type: "text", showIf: { key: k("pipeType"), equals: "Other" } },
+    { key: k("pipeSize"), label: "Existing pipe size", type: "text" },
+    { key: k("conditionPipe"), label: which === "main" ? "Condition of main" : "Condition of service", type: "choice", options: CONDITION },
+    { key: k("conditionCoating"), label: "Condition of coating", type: "choice", options: CONDITION },
+    { key: k("internalCorrosion"), label: "Evidence of internal corrosion?", type: "yesno" },
+    { key: k("coupons"), label: "Coupons sent in?", type: "yesno" },
+    { key: k("pipeToSoil"), label: "Pipe to soil", type: "text", na: true },
+    { key: k("volts"), label: "Volts", type: "text", na: true },
+    { key: k("removedFt"), label: "Removed (ft)", type: "text" },
+    { key: k("removedType"), label: "Removed type", type: "text" },
+    { key: k("installedFt"), label: "Installed (ft)", type: "text" },
+    { key: k("installedType"), label: "Installed type", type: "text" },
+    { key: k("batch"), label: "Batch number", type: "text", na: true },
+    ...(which === "main" ? [{ key: "dr11", label: "DR 11", type: "text" } as OmField] : []),
+    { key: k("efv"), label: which === "main" ? "EFV" : "EFV # (service)", type: "text" },
+  ];
+}
 
 export const OM_SECTIONS: Record<string, OmSection> = {
   leak: {
@@ -122,29 +148,13 @@ export const OM_SECTIONS: Record<string, OmSection> = {
       { key: "riserCustomerSide", label: "Customer side installed?", type: "yesno" },
     ],
   },
-  pipe: {
-    id: "pipe",
-    title: "Pipe information",
-    fields: [
-      { key: "pipeKind", label: "Main or service", type: "choice", options: ["Main", "Service"] },
-      { key: "exposed", label: "Was the pipe exposed?", type: "yesno" },
-      { key: "pipeType", label: "Existing type of pipe", type: "choice", wide: true, options: ["Cast iron", "Steel", "PE", "PVC", "Other"] },
-      { key: "pipeTypeOther", label: "Other type", type: "text", showIf: { key: "pipeType", equals: "Other" } },
-      { key: "pipeSize", label: "Existing pipe size", type: "text" },
-      { key: "conditionPipe", label: "Condition of pipe", type: "choice", options: CONDITION },
-      { key: "conditionCoating", label: "Condition of coating", type: "choice", options: CONDITION },
-      { key: "internalCorrosion", label: "Evidence of internal corrosion?", type: "yesno" },
-      { key: "coupons", label: "Coupons sent in?", type: "yesno" },
-      { key: "pipeToSoil", label: "Pipe to soil (volts)", type: "text" },
-      { key: "removedFt", label: "Removed (ft)", type: "text" },
-      { key: "removedType", label: "Removed type", type: "text" },
-      { key: "installedFt", label: "Installed (ft)", type: "text" },
-      { key: "installedType", label: "Installed type", type: "text" },
-      { key: "batch", label: "Batch number", type: "text" },
-      { key: "dr11", label: "DR 11", type: "text" },
-      { key: "efv", label: "EFV # (service)", type: "text", showIf: { key: "pipeKind", equals: "Service" } },
-    ],
+  kind: {
+    id: "kind",
+    title: "Main or service",
+    fields: [{ key: "pipeKind", label: "Main or service", type: "choice", options: ["Main", "Service"] }],
   },
+  pipe: { id: "pipe", title: "Pipe information (main)", fields: pipeFields("", "main") },
+  pipeService: { id: "pipeService", title: "Pipe information (service)", fields: pipeFields("svc_", "service") },
   pressure: {
     id: "pressure",
     title: "Pressure test",
@@ -160,9 +170,11 @@ export const OM_SECTIONS: Record<string, OmSection> = {
   plastic: {
     id: "plastic",
     title: "Plastic components",
-    hint: "List every plastic component used with its serial number.",
+    hint: "If plastic was used, list every plastic component with its serial number.",
     fields: [
+      { key: "plasticUsed", label: "Were plastic components used?", type: "yesno", wide: true },
       {
+        showIf: { key: "plasticUsed", equals: "Yes" },
         key: "components",
         label: "Components used",
         type: "rows",
@@ -210,7 +222,15 @@ export const OM_SECTIONS: Record<string, OmSection> = {
 };
 
 // Order the sections print in, whatever order they were added.
-const SECTION_ORDER = ["survey", "leak", "excavation", "riser", "pipe", "pressure", "plastic", "materials", "meter"];
+const SECTION_ORDER = ["survey", "leak", "excavation", "riser", "kind", "pipe", "pipeService", "pressure", "plastic", "materials", "meter"];
+
+// On every work order (everything but a site survey), because pipeline safety requires answers in them.
+const ALWAYS = ["leak", "kind", "plastic"];
+// Sections a technician can add by hand.
+export const OPTIONAL_SECTIONS = SECTION_ORDER.filter((id) => !["survey", "excavation", "kind", "leak", "plastic"].includes(id));
+
+// Signed off at the bottom of every report (name of tech and signature are stored on their own).
+export const OM_SIGNOFF_FIELDS: OmField[] = [{ key: "completedBy", label: "Completed by", type: "text" }];
 
 export const OM_NARRATIVE: OmField = { key: "narrative", label: "Describe what happened and how repairs were made", type: "textarea", wide: true };
 
@@ -221,8 +241,8 @@ const DEFAULT_NARRATIVE: OmNarrative = { title: "What was done", label: OM_NARRA
 export type OmJobType = { id: string; label: string; blurb: string; sections: string[]; preset?: OmData; narrative?: Partial<OmNarrative> };
 
 export const OM_JOB_TYPES: OmJobType[] = [
-  { id: "leak", label: "Gas leak repair", blurb: "Leak details, pipe, pressure test, plastic components, materials", sections: ["leak", "pipe", "pressure", "plastic", "materials"] },
-  { id: "service", label: "New service", blurb: "Service pipe, pressure test, plastic components, materials, meter", sections: ["pipe", "pressure", "plastic", "materials", "meter"], preset: { pipeKind: "Service" } },
+  { id: "leak", label: "Gas leak repair", blurb: "Leak details, pipe, pressure test, plastic components, materials", sections: ["pressure", "materials"] },
+  { id: "service", label: "New service", blurb: "Service pipe, pressure test, plastic components, materials, meter", sections: ["pressure", "materials", "meter"], preset: { pipeKind: "Service" } },
   { id: "meter", label: "Meter change", blurb: "Old and new meter, materials", sections: ["meter", "materials"] },
   { id: "riser", label: "Riser check / pressure test", blurb: "Riser hot check, pressure test, materials", sections: ["riser", "pressure", "materials"] },
   { id: "other", label: "Other maintenance", blurb: "Materials; add any section you need", sections: ["materials"] },
@@ -239,26 +259,89 @@ export const omJobType = (id: string) => OM_JOB_TYPES.find((j) => j.id === id);
 
 export const omNarrative = (jobTypeId: string): OmNarrative => ({ ...DEFAULT_NARRATIVE, ...(omJobType(jobTypeId)?.narrative ?? {}) });
 
-// Sections that can still be added to this job (excavation is automatic and the job survey is its own job type,
-// so neither is ever added by hand).
-export function addableSections(jobTypeId: string, extras: string[]): OmSection[] {
+// A site survey is its own thing; every other job carries the required sections, and the pipe sheet that matches
+// "main or service" (the main one until Service is picked). The other pipe sheet can be added by hand.
+function includedSections(jobTypeId: string, extras: string[], data: OmData): Set<string> {
   const jt = omJobType(jobTypeId);
-  if (!jt) return [];
-  return SECTION_ORDER.filter((id) => id !== "excavation" && id !== "survey" && !jt.sections.includes(id) && !extras.includes(id)).map((id) => OM_SECTIONS[id]);
+  if (!jt) return new Set();
+  const included = new Set([...jt.sections, ...extras]);
+  if (jobTypeId === "survey") return included;
+  for (const id of ALWAYS) included.add(id);
+  included.add(data.pipeKind === "Service" ? "pipeService" : "pipe");
+  if (data.cause === "Excavation" && data.leakFound === "Leak found") included.add("excavation");
+  return included;
 }
 
 export function sectionsFor(jobTypeId: string, extras: string[], data: OmData): OmSection[] {
-  const jt = omJobType(jobTypeId);
-  if (!jt) return [];
-  const included = new Set([...jt.sections, ...extras]);
-  if (included.has("leak") && data.cause === "Excavation" && data.leakFound === "Leak found") included.add("excavation");
+  const included = includedSections(jobTypeId, extras, data);
   return SECTION_ORDER.filter((id) => included.has(id)).map((id) => OM_SECTIONS[id]);
+}
+
+// Sections that can still be added to this job.
+export function addableSections(jobTypeId: string, extras: string[], data: OmData = {}): OmSection[] {
+  if (!omJobType(jobTypeId)) return [];
+  const included = includedSections(jobTypeId, extras, data);
+  return OPTIONAL_SECTIONS.filter((id) => !included.has(id)).map((id) => OM_SECTIONS[id]);
+}
+
+// The boxes pipeline safety requires on every work order (highlighted on their copy of the form). Keys here; the
+// rules for when each applies are in missingRequired and isRequired.
+export function isRequired(key: string, jobTypeId: string, data: OmData): boolean {
+  if (key === "address") return true;
+  if (jobTypeId === "survey") return false;
+  if (["area", "leakFound", "plasticUsed", "completedBy", "narrative"].includes(key)) return true;
+  if (data.leakFound === "Leak found" && ["grade", "cause"].includes(key)) return true;
+  if (data.cause === "Other" && data.leakFound === "Leak found" && key === "causeOther") return true;
+  if (data.plasticUsed === "Yes" && key === "components") return true;
+  const prefix = data.pipeKind === "Service" ? "svc_" : "";
+  return ["pipeToSoil", "volts", "batch"].some((k) => prefix + k === key);
+}
+
+// What still has to be answered, in the words on the form. Empty means the report can be submitted.
+export function missingRequired(jobTypeId: string, data: OmData, signoff: { technician: string; signature: string | null }): string[] {
+  const missing: string[] = [];
+  const has = (key: string) => {
+    const v = data[key];
+    return Array.isArray(v) ? v.length > 0 : !!String(v ?? "").trim();
+  };
+  const need = (f: OmField, where = "") => {
+    if (isRequired(f.key, jobTypeId, data) && !has(f.key)) missing.push(where ? `${f.label} (${where})` : f.label);
+  };
+  OM_HEADER_FIELDS.forEach((f) => need(f));
+  if (jobTypeId !== "survey") {
+    OM_SECTIONS.leak.fields.forEach((f) => need(f));
+    if (data.cause === "Excavation" && data.leakFound === "Leak found") {
+      if (!has("notification") && !has("excavationIssues") && !has("locating")) missing.push("At least one excavation, notification or locating issue");
+      if (!has("rootCause")) missing.push("Root cause");
+    }
+    const service = data.pipeKind === "Service";
+    OM_SECTIONS[service ? "pipeService" : "pipe"].fields.forEach((f) => need(f, service ? "service pipe" : "main pipe"));
+    OM_SECTIONS.plastic.fields.forEach((f) => need(f));
+  }
+  if (omNarrative(jobTypeId).required && !has("narrative")) missing.push(omNarrative(jobTypeId).label);
+  if (jobTypeId !== "survey") OM_SIGNOFF_FIELDS.forEach((f) => need(f));
+  if (!signoff.technician.trim()) missing.push("Name of tech");
+  if (jobTypeId !== "survey" && !signoff.signature) missing.push("Signature");
+  return missing;
+}
+
+// Reports saved before the service pipe had its own sheet kept a service job's pipe answers in the main boxes.
+export function upgradeOmData(data: OmData): OmData {
+  if (data.pipeKind !== "Service" || Object.keys(data).some((k) => k.startsWith("svc_"))) return data;
+  const out: OmData = { ...data };
+  for (const f of pipeFields("", "main")) {
+    if (f.key === "dr11" || out[f.key] === undefined) continue;
+    out[`svc_${f.key}`] = out[f.key];
+    delete out[f.key];
+  }
+  return out;
 }
 
 // Every module of the original O&M report template, in order. The office print (pipeline safety copy) includes all of them
 // whether or not the technician filled them in; the job survey is its own kind of job, not part of that template.
 export const printSectionsFor = (jobTypeId: string): OmSection[] =>
   jobTypeId === "survey" ? [OM_SECTIONS.survey] : SECTION_ORDER.filter((id) => id !== "survey").map((id) => OM_SECTIONS[id]);
+
 
 // How one field reads on that full print: answers as text; choices and checklists with every option shown and the
 // picked ones marked, so a blank module still looks like the paper form.
@@ -318,14 +401,12 @@ export function cleanOmData(jobTypeId: string, extras: string[], raw: unknown, o
   };
 
   take(OM_HEADER_FIELDS);
-  // Sections are resolved as answers come in: excavation depends on the leak answers.
-  const ids = new Set([...(omJobType(jobTypeId)?.sections ?? []), ...extras]);
+  // Sections are resolved as answers come in: excavation depends on the leak answers, the pipe sheet on main/service.
   for (const id of SECTION_ORDER) {
-    if (id === "excavation") {
-      if (ids.has("leak") && out.cause === "Excavation" && out.leakFound === "Leak found") take(OM_SECTIONS.excavation.fields);
-    } else if (ids.has(id)) take(OM_SECTIONS[id].fields);
+    if (includedSections(jobTypeId, extras, out).has(id)) take(OM_SECTIONS[id].fields);
   }
   take([OM_NARRATIVE]);
+  take(OM_SIGNOFF_FIELDS);
   return out;
 }
 

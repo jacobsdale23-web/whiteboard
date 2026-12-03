@@ -8,8 +8,11 @@ import {
   OM_JOB_TYPES,
   OM_NARRATIVE,
   OM_SECTIONS,
+  OM_SIGNOFF_FIELDS,
   addableSections,
   fieldVisible,
+  isRequired,
+  missingRequired,
   omJobType,
   omNarrative,
   sectionsFor,
@@ -86,7 +89,9 @@ export default function OmReportForm({
   const jt = omJobType(jobType);
   const narrative = omNarrative(jobType);
   const sections = jt ? sectionsFor(jobType, extras, data) : [];
-  const addable = jt ? addableSections(jobType, extras) : [];
+  const addable = jt ? addableSections(jobType, extras, data) : [];
+  // What pipeline safety requires and hasn't been answered yet.
+  const missing = jt ? missingRequired(jobType, data, { technician, signature }) : [];
 
   const setValue = (key: string, value: OmValue | undefined) =>
     setData((d) => {
@@ -140,6 +145,7 @@ export default function OmReportForm({
   async function submit() {
     setError("");
     if (!jt) return setError("Pick what kind of job this was.");
+    if (missing.length) return setError(`Still needed: ${missing.join(", ")}.`);
     setSaving(true);
     try {
       const res = await saveOmReport(
@@ -186,14 +192,19 @@ export default function OmReportForm({
             ))}
           </datalist>
 
+          {jobType !== "survey" && (
+            <p style={{ fontSize: "0.8rem", color: "var(--muted)", marginBottom: 10 }}>
+              Everything marked <span style={{ color: "var(--danger)", fontWeight: 700 }}>*</span> is required by pipeline safety. If one doesn&apos;t apply to this job, tap N/A.
+            </p>
+          )}
           <Bar title="Job" />
           <div style={gridStyle}>
             <Field label="Date performed" required>
               <input type="date" required value={date} onChange={(e) => setDate(e.target.value)} style={inputStyle} />
             </Field>
             {headerFields.map((f) => (
-              <Field key={f.key} label={f.label} required={f.key === "address"} wide={f.wide}>
-                <FieldInput f={f} value={data[f.key]} onChange={(v) => setValue(f.key, v)} />
+              <Field key={f.key} label={f.label} required={isRequired(f.key, jobType, data)} wide={f.wide}>
+                <WithNa f={f} value={data[f.key]} required={isRequired(f.key, jobType, data)} onChange={(v) => setValue(f.key, v)} />
               </Field>
             ))}
           </div>
@@ -205,8 +216,8 @@ export default function OmReportForm({
                 {s.fields
                   .filter((f) => fieldVisible(f, data) && (!f.officeOnly || isAdmin))
                   .map((f) => (
-                    <Field key={f.key} label={f.label} wide={f.wide || f.type === "checks" || f.type === "rows" || f.type === "textarea"}>
-                      <FieldInput f={f} value={data[f.key]} onChange={(v) => setValue(f.key, v)} />
+                    <Field key={f.key} label={f.label} required={isRequired(f.key, jobType, data)} wide={f.wide || f.type === "checks" || f.type === "rows" || f.type === "textarea"}>
+                      <WithNa f={f} value={data[f.key]} required={isRequired(f.key, jobType, data)} onChange={(v) => setValue(f.key, v)} />
                     </Field>
                   ))}
               </div>
@@ -268,16 +279,25 @@ export default function OmReportForm({
 
           <Bar title="Sign-off" />
           <div style={gridStyle}>
+            {jobType !== "survey" &&
+              OM_SIGNOFF_FIELDS.map((f) => (
+                <Field key={f.key} label={f.label} required wide>
+                  <input type="text" list={listId} autoComplete="off" placeholder="Pick a name or type a new one" value={typeof data[f.key] === "string" ? (data[f.key] as string) : ""} onChange={(e) => setValue(f.key, e.target.value)} style={inputStyle} />
+                </Field>
+              ))}
             <Field label="Name of tech" required wide>
               <input type="text" list={listId} autoComplete="off" placeholder="Pick a name or type a new one" value={technician} onChange={(e) => setTechnician(e.target.value)} style={inputStyle} />
             </Field>
           </div>
-          <label style={labelStyle}>Signature</label>
+          <label style={labelStyle}>
+            Signature{jobType !== "survey" && <span style={{ color: "var(--danger)" }}> *</span>}
+          </label>
           <SignaturePad value={signature} onChange={setSignature} />
         </>
       )}
 
       {error && <p style={{ color: "var(--danger)", fontSize: "0.85rem", margin: "12px 0" }}>{error}</p>}
+      {!error && missing.length > 0 && <p style={{ color: "var(--muted)", fontSize: "0.8rem", margin: "12px 0" }}>Still needed: {missing.join(", ")}.</p>}
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 16 }}>
         <button type="button" onClick={cancel} style={secondaryBtnStyle}>
           Cancel
@@ -286,6 +306,22 @@ export default function OmReportForm({
           {saving ? "Saving…" : editing ? "Save Changes" : "Submit Report"}
         </button>
       </div>
+    </div>
+  );
+}
+
+// A required box that doesn't apply to every job gets a one-tap "N/A" answer.
+function WithNa({ f, value, required, onChange }: { f: OmField; value: OmValue | undefined; required: boolean; onChange: (v: OmValue | undefined) => void }) {
+  if (!f.na || !required) return <FieldInput f={f} value={value} onChange={onChange} />;
+  const on = value === "N/A";
+  return (
+    <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <FieldInput f={f} value={value} onChange={onChange} />
+      </div>
+      <button type="button" aria-pressed={on} onClick={() => onChange(on ? undefined : "N/A")} style={{ ...chipBtnStyle, ...(on ? chipBtnOnStyle : null) }}>
+        N/A
+      </button>
     </div>
   );
 }

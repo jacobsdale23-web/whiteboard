@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { OM_HEADER_FIELDS, OM_NARRATIVE, formatOmDate, formatOmValue, fieldVisible, omJobType, omNarrative, sectionsFor, type OmField } from "@/lib/om-report";
+import { OM_HEADER_FIELDS, OM_NARRATIVE, OM_SIGNOFF_FIELDS, formatOmDate, formatOmValue, fieldVisible, omJobType, omNarrative, sectionsFor, type OmField } from "@/lib/om-report";
 import OmReportForm, { type OmReportRow } from "./om-report-form";
 import CollapsibleCard from "./collapsible-card";
 import { deleteOmReport, getOmPhotoUrls } from "./om-report-actions";
@@ -45,7 +45,7 @@ export default function OmReportSection({
     <CollapsibleCard
       storageKey={`om-${projectId}`}
       title="O&M Field Reports"
-      subtitle="Pick the kind of job and fill in only what applies to it."
+      subtitle="Pick the kind of job, answer everything marked *, and fill in what else applies."
       summary={sorted.length ? `${sorted.length} report${sorted.length === 1 ? "" : "s"}` : "none yet"}
       actions={
         !readOnly && (
@@ -126,6 +126,7 @@ function Detail({ report, photos, isAdmin }: { report: OmReportRow; photos?: Pho
     { title: "Job", fields: OM_HEADER_FIELDS.filter((f) => !f.officeOnly || isAdmin) },
     ...sectionsFor(report.jobType, report.extras, report.data).map((s) => ({ title: s.title, fields: s.fields.filter((f) => fieldVisible(f, report.data)) })),
     { title: omNarrative(report.jobType).title, fields: [OM_NARRATIVE] },
+    { title: "Sign-off", fields: OM_SIGNOFF_FIELDS },
   ];
   return (
     <div style={{ marginTop: 10 }}>

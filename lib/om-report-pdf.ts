@@ -1,6 +1,7 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from "pdf-lib";
 import { addPageNumbers, clean, MARGIN, PAGE_H, PAGE_W } from "@/lib/pdf-writer";
 import { OM_LOGO_PNG_BASE64 } from "@/lib/om-logo";
+import { buildOmSafetyForm } from "@/lib/om-form-pdf";
 import { OM_HEADER_FIELDS, OM_NARRATIVE, fieldVisible, formatOmDate, formatOmValue, omJobType, omNarrative, printOmValue, printSectionsFor, sectionsFor, type OmData, type OmField } from "@/lib/om-report";
 
 export type OmPdfReport = {
@@ -117,10 +118,11 @@ class Sheet {
   }
 }
 
-// `full` is the office print for pipeline safety: every module of the O&M template appears, filled in or not. Without it
-// (a technician's own copy) only the sections the job used are printed.
+// `full` is the office print for pipeline safety: a work order prints as the original three-sheet form, every box,
+// filled in or not. Without it (a technician's own copy) only the sections the job used are printed.
 export async function buildOmReportPdf(project: OmPdfProject, report: OmPdfReport, photos: OmPdfPhoto[], opts: { full?: boolean } = {}): Promise<Uint8Array> {
   const full = !!opts.full;
+  if (full && report.jobType !== "survey") return buildOmSafetyForm(project, report, photos);
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);

@@ -9,7 +9,7 @@ import { rememberNames } from "@/lib/people";
 import { getSessionAndProfile, isSafetyViewer } from "@/lib/auth/current-user";
 import { canOpenProject, requireProject } from "@/lib/auth/company";
 import { deleteObject, getDownloadUrl, getUploadUrl } from "@/lib/storage/s3";
-import { MAX_OM_PHOTOS, addableSections, cleanOmData, omJobType, omNarrative, type OmData, type OmPhoto } from "@/lib/om-report";
+import { MAX_OM_PHOTOS, OPTIONAL_SECTIONS, cleanOmData, missingRequired, omJobType, type OmData, type OmPhoto } from "@/lib/om-report";
 
 export type OmReportInput = {
   date: string;
@@ -60,7 +60,7 @@ export async function saveOmReport(projectId: string, input: OmReportInput, repo
   const technician = String(input.technician || "").trim().slice(0, 120);
   if (!technician) return { error: "Enter the technician's name." };
 
-  const allowed = new Set(addableSections(jt.id, []).map((s) => s.id));
+  const allowed = new Set(OPTIONAL_SECTIONS);
   const extras = [...new Set((input.extras || []).filter((e) => allowed.has(e)))];
 
   const isAdmin = current.profile.role === "admin";
@@ -73,15 +73,14 @@ export async function saveOmReport(projectId: string, input: OmReportInput, repo
   const data = cleanOmData(jt.id, extras, input.data, { isAdmin });
   // Billing info is the office's field: keep what an admin entered when a crew member edits the report.
   if (!isAdmin && existing?.data?.officeJobInfo) data.officeJobInfo = existing.data.officeJobInfo;
-  if (!data.address) return { error: "Enter the job address." };
-  const narrative = omNarrative(jt.id);
-  if (narrative.required && !data.narrative) return { error: narrative.missing };
-  if (jt.sections.includes("leak") && !data.leakFound) return { error: "Say whether a leak was found." };
 
   const photos = (input.photos || []).slice(0, MAX_OM_PHOTOS).map((p) => ({ key: String(p.key), caption: String(p.caption || "").trim().slice(0, 200) }));
   if (photos.some((p) => !p.key.startsWith(`om-reports/${projectId}/`))) return { error: "One of the photos doesn't belong to this job." };
 
   const sig = input.signature && input.signature.startsWith("data:image/png;base64,") && input.signature.length < 300_000 ? input.signature : null;
+  // Pipeline safety's required boxes: nothing is saved with one of them blank.
+  const missing = missingRequired(jt.id, data, { technician, signature: sig });
+  if (missing.length) return { error: `Still needed: ${missing.join(", ")}.` };
 
   const resolved = await rememberNames(project.companyId, [technician]);
   const values = { date: input.date, jobType: jt.id, extras, data, photos, technician: resolved.get(technician) || technician, signature: sig };

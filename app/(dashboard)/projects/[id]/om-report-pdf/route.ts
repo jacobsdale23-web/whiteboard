@@ -5,6 +5,7 @@ import { getSessionAndProfile } from "@/lib/auth/current-user";
 import { canAccessCompany } from "@/lib/auth/company";
 import { getObjectBuffer } from "@/lib/storage/s3";
 import { buildOmReportPdf, type OmPdfPhoto } from "@/lib/om-report-pdf";
+import { upgradeOmData } from "@/lib/om-report";
 
 // One O&M field report as a PDF in the familiar O&M layout (?id=reportId). Anyone who can open the project can
 // print it: it has no costs or rates, just what was found and done.
@@ -35,7 +36,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
   const pdf = await buildOmReportPdf(
     { name: project.name, projectNumber: project.projectNumber, companyName: company?.name ?? "" },
-    { date: report.date, jobType: report.jobType, extras: report.extras || [], data: report.data || {}, technician: report.technician, signature: report.signature },
+    { date: report.date, jobType: report.jobType, extras: report.extras || [], data: upgradeOmData(report.data || {}), technician: report.technician, signature: report.signature },
     photos,
     // The office (admins) print every module of the template, blank or not, for pipeline safety.
     { full: viewer.profile.role === "admin" }
