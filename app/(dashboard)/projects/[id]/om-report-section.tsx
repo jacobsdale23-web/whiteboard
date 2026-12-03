@@ -23,7 +23,8 @@ export default function OmReportSection({
   people: string[];
   defaultAddress: string;
 }) {
-  const [showForm, setShowForm] = useState(false);
+  // Which kind of new report is open: the standard sheet or a site-info visit.
+  const [newType, setNewType] = useState<"work" | "survey" | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [photos, setPhotos] = useState<Record<string, Photo[]>>({});
@@ -45,18 +46,23 @@ export default function OmReportSection({
     <CollapsibleCard
       storageKey={`om-${projectId}`}
       title="O&M Field Reports"
-      subtitle="Pick the kind of job, answer everything marked *, and fill in what else applies."
+      subtitle="Fill in the O&M sheet for each work order. Everything marked * is required."
       summary={sorted.length ? `${sorted.length} report${sorted.length === 1 ? "" : "s"}` : "none yet"}
       actions={
         !readOnly && (
-          <button onClick={() => setShowForm((s) => !s)} style={addBtnStyle}>
-            + New Report
-          </button>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button onClick={() => setNewType((t) => (t === "work" ? null : "work"))} style={addBtnStyle}>
+              + New Report
+            </button>
+            <button onClick={() => setNewType((t) => (t === "survey" ? null : "survey"))} style={addBtnStyle} title="Gathering info for a new job: service, main size, footage, riser, bore or open cut">
+              + Job Site Info
+            </button>
+          </div>
         )
       }
     >
 
-      {showForm && !readOnly && <OmReportForm {...formProps} onDone={() => setShowForm(false)} />}
+      {newType && !readOnly && <OmReportForm key={newType} {...formProps} startType={newType} onDone={() => setNewType(null)} />}
       {error && <p style={{ color: "var(--danger)", fontSize: "0.85rem", marginBottom: 10 }}>{error}</p>}
 
       {sorted.length ? (

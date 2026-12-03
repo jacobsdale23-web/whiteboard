@@ -5,15 +5,11 @@ import { shrinkPhoto } from "@/lib/shrink-photo";
 import {
   MAX_OM_PHOTOS,
   OM_HEADER_FIELDS,
-  OM_JOB_TYPES,
   OM_NARRATIVE,
-  OM_SECTIONS,
   OM_SIGNOFF_FIELDS,
-  addableSections,
   fieldVisible,
   isRequired,
   missingRequired,
-  omJobType,
   omNarrative,
   sectionsFor,
   type OmData,
@@ -42,6 +38,7 @@ const today = () => new Date().toISOString().slice(0, 10);
 
 export default function OmReportForm({
   projectId,
+  startType = "work",
   initial,
   isAdmin,
   people,
@@ -49,6 +46,8 @@ export default function OmReportForm({
   onDone,
 }: {
   projectId: string;
+  // What a new report is: the standard sheet, or a "new job site info" visit.
+  startType?: "work" | "survey";
   initial?: OmReportRow;
   isAdmin: boolean;
   people: string[];
@@ -57,8 +56,8 @@ export default function OmReportForm({
 }) {
   const editing = !!initial;
   const listId = useId();
-  const [jobType, setJobType] = useState(initial?.jobType || "");
-  const [extras, setExtras] = useState<string[]>(initial?.extras || []);
+  const jobType: string = initial?.jobType || startType;
+  const extras = initial?.extras || [];
   const [date, setDate] = useState(initial?.date || today());
   const [data, setData] = useState<OmData>(initial?.data || (defaultAddress ? { address: defaultAddress } : {}));
   const [technician, setTechnician] = useState(initial?.technician || "");
@@ -86,12 +85,15 @@ export default function OmReportForm({
     };
   }, [initialId, hadPhotos, projectId]);
 
-  const jt = omJobType(jobType);
+  const survey = jobType === "survey";
   const narrative = omNarrative(jobType);
-  const sections = jt ? sectionsFor(jobType, extras, data) : [];
-  const addable = jt ? addableSections(jobType, extras, data) : [];
+  const sections = sectionsFor(jobType, extras, data);
+  // The sheet's order: the description comes after plastic components, before the meter.
+  const split = sections.findIndex((s) => s.id === "meter");
+  const beforeNarrative = split < 0 ? sections : sections.slice(0, split);
+  const afterNarrative = split < 0 ? [] : sections.slice(split);
   // What pipeline safety requires and hasn't been answered yet.
-  const missing = jt ? missingRequired(jobType, data, { technician, signature }) : [];
+  const missing = missingRequired(jobType, data, { technician, signature });
 
   const setValue = (key: string, value: OmValue | undefined) =>
     setData((d) => {
@@ -100,14 +102,6 @@ export default function OmReportForm({
       else next[key] = value;
       return next;
     });
-
-  function pickJobType(id: string) {
-    const picked = omJobType(id)!;
-    setJobType(id);
-    setExtras([]);
-    // A new service is always a service pipe; fill it in unless they already chose something.
-    setData((d) => ({ ...(picked.preset || {}), ...d }));
-  }
 
   async function addPhoto(file: File | undefined) {
     if (!file) return;
@@ -144,7 +138,6 @@ export default function OmReportForm({
 
   async function submit() {
     setError("");
-    if (!jt) return setError("Pick what kind of job this was.");
     if (missing.length) return setError(`Still needed: ${missing.join(", ")}.`);
     setSaving(true);
     try {
@@ -162,37 +155,36 @@ export default function OmReportForm({
     }
   }
 
-  const headerFields = OM_HEADER_FIELDS.filter((f) => !f.officeOnly || isAdmin);
+  const headerFields = OM_HEADER_FIELDS.filter((f) => (!f.officeOnly || isAdmin) && (!f.surveyOnly || survey));
+
+  const renderSections = (list: typeof sections) =>
+    list.map((s) => (
+      <div key={s.id}>
+        <Bar title={s.title} hint={s.hint} />
+        <div style={gridStyle}>
+          {s.fields
+            .filter((f) => fieldVisible(f, data) && (!f.officeOnly || isAdmin))
+            .map((f) => (
+              <Field key={f.key} label={f.label} required={isRequired(f.key, jobType, data)} wide={f.wide || f.type === "checks" || f.type === "rows" || f.type === "textarea"}>
+                <WithNa f={f} value={data[f.key]} required={isRequired(f.key, jobType, data)} onChange={(v) => setValue(f.key, v)} />
+              </Field>
+            ))}
+        </div>
+      </div>
+    ));
 
   return (
     <div style={{ marginBottom: 18, borderBottom: "1px solid var(--border)", paddingBottom: 16 }}>
       {editing && <p style={{ fontSize: "0.82rem", color: "var(--muted)", marginBottom: 12 }}>Fixing a mistake on this report. It will be marked as edited.</p>}
 
-      <label style={labelStyle}>What kind of job was this?</label>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 8, marginBottom: 16 }}>
-        {OM_JOB_TYPES.map((j) => (
-          <button
-            key={j.id}
-            type="button"
-            onClick={() => pickJobType(j.id)}
-            aria-pressed={jobType === j.id}
-            style={{ ...jobBtnStyle, ...(jobType === j.id ? jobBtnOnStyle : null) }}
-          >
-            <span style={{ fontWeight: 700, fontSize: "0.9rem" }}>{j.label}</span>
-            <span style={{ fontSize: "0.72rem", opacity: 0.8, marginTop: 2 }}>{j.blurb}</span>
-          </button>
-        ))}
-      </div>
-
-      {jt && (
-        <>
+      <h4 style={{ fontSize: "0.95rem", fontWeight: 700, textTransform: "uppercase", marginBottom: 10 }}>{survey ? "New job site info" : "O&M report"}</h4>
           <datalist id={listId}>
             {people.map((n) => (
               <option key={n} value={n} />
             ))}
           </datalist>
 
-          {jobType !== "survey" && (
+          {!survey && (
             <p style={{ fontSize: "0.8rem", color: "var(--muted)", marginBottom: 10 }}>
               Everything marked <span style={{ color: "var(--danger)", fontWeight: 700 }}>*</span> is required by pipeline safety. If one doesn&apos;t apply to this job, tap N/A.
             </p>
@@ -209,38 +201,14 @@ export default function OmReportForm({
             ))}
           </div>
 
-          {sections.map((s) => (
-            <div key={s.id}>
-              <Bar title={s.title} hint={s.hint} onRemove={extras.includes(s.id) ? () => setExtras((x) => x.filter((id) => id !== s.id)) : undefined} />
-              <div style={gridStyle}>
-                {s.fields
-                  .filter((f) => fieldVisible(f, data) && (!f.officeOnly || isAdmin))
-                  .map((f) => (
-                    <Field key={f.key} label={f.label} required={isRequired(f.key, jobType, data)} wide={f.wide || f.type === "checks" || f.type === "rows" || f.type === "textarea"}>
-                      <WithNa f={f} value={data[f.key]} required={isRequired(f.key, jobType, data)} onChange={(v) => setValue(f.key, v)} />
-                    </Field>
-                  ))}
-              </div>
-            </div>
-          ))}
-
-          {addable.length > 0 && (
-            <div style={{ margin: "4px 0 18px" }}>
-              <div style={{ fontSize: "0.72rem", color: "var(--muted)", textTransform: "uppercase", fontWeight: 600, marginBottom: 6 }}>Need something else on this report?</div>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                {addable.map((s) => (
-                  <button key={s.id} type="button" onClick={() => setExtras((x) => [...x, s.id])} style={addBtnStyle}>
-                    + {OM_SECTIONS[s.id].title}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+          {renderSections(beforeNarrative)}
 
           <Bar title={narrative.title} />
           <Field label={narrative.label} required={narrative.required} wide>
             <FieldInput f={OM_NARRATIVE} value={data.narrative} onChange={(v) => setValue("narrative", v)} />
           </Field>
+
+          {renderSections(afterNarrative)}
 
           <Bar title={`Pictures (${photos.length}/${MAX_OM_PHOTOS})`} />
           <input ref={cameraRef} type="file" accept="image/*" capture="environment" aria-label="Take a photo" style={hiddenInput} onChange={(e) => void addPhoto(e.target.files?.[0])} />
@@ -293,8 +261,6 @@ export default function OmReportForm({
             Signature{jobType !== "survey" && <span style={{ color: "var(--danger)" }}> *</span>}
           </label>
           <SignaturePad value={signature} onChange={setSignature} />
-        </>
-      )}
 
       {error && <p style={{ color: "var(--danger)", fontSize: "0.85rem", margin: "12px 0" }}>{error}</p>}
       {!error && missing.length > 0 && <p style={{ color: "var(--muted)", fontSize: "0.8rem", margin: "12px 0" }}>Still needed: {missing.join(", ")}.</p>}
@@ -302,7 +268,7 @@ export default function OmReportForm({
         <button type="button" onClick={cancel} style={secondaryBtnStyle}>
           Cancel
         </button>
-        <button type="button" onClick={submit} disabled={saving || !jt || !!busy} style={{ ...primaryBtnStyle, opacity: !jt ? 0.5 : 1 }}>
+        <button type="button" onClick={submit} disabled={saving || !!busy} style={primaryBtnStyle}>
           {saving ? "Saving…" : editing ? "Save Changes" : "Submit Report"}
         </button>
       </div>

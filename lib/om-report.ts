@@ -1,5 +1,6 @@
-// O&M field report: one form whose sections depend on the kind of job. The same definitions drive the on-screen
-// form, what gets saved (cleanOmData drops anything not on the form) and the PDF, so they can't drift apart.
+// O&M field report: the standard O&M sheet, filled in top to bottom on every work order (plus a short "new job site
+// info" form for scoping visits). These definitions drive the on-screen form, what gets saved (cleanOmData drops
+// anything not on the form) and the short PDF; the pipeline safety copy (lib/om-form-pdf.ts) lays out the same keys.
 
 export type OmFieldType = "text" | "number" | "date" | "time" | "textarea" | "choice" | "checks" | "yesno" | "rows";
 
@@ -14,6 +15,7 @@ export type OmField = {
   officeOnly?: boolean; // only admins fill it in
   placeholder?: string;
   na?: boolean; // required items that don't apply to every job can be answered "N/A" with one tap
+  surveyOnly?: boolean; // asked on a site-info visit only: the work order sheet has no such box
 };
 
 export type OmSection = { id: string; title: string; hint?: string; fields: OmField[] };
@@ -28,8 +30,8 @@ export const MAX_OM_PHOTOS = 10;
 // Always asked, whatever the job. The date is its own column.
 export const OM_HEADER_FIELDS: OmField[] = [
   { key: "area", label: "Area", type: "text", placeholder: "e.g. Livingston", na: true },
-  { key: "customerName", label: "Customer name", type: "text" },
-  { key: "phone", label: "Phone number", type: "text" },
+  { key: "customerName", label: "Customer name", type: "text", surveyOnly: true },
+  { key: "phone", label: "Phone number", type: "text", surveyOnly: true },
   { key: "address", label: "Address", type: "text", wide: true },
   { key: "officeJobInfo", label: "Billing info (office only)", type: "text", wide: true, officeOnly: true },
 ];
@@ -57,7 +59,6 @@ function pipeFields(prefix: string, which: "main" | "service"): OmField[] {
     { key: k("installedFt"), label: "Installed (ft)", type: "text" },
     { key: k("installedType"), label: "Installed type", type: "text" },
     { key: k("batch"), label: "Batch number", type: "text", na: true },
-    ...(which === "main" ? [{ key: "dr11", label: "DR 11", type: "text" } as OmField] : []),
     { key: k("efv"), label: which === "main" ? "EFV" : "EFV # (service)", type: "text" },
   ];
 }
@@ -99,20 +100,6 @@ export const OM_SECTIONS: Record<string, OmSection> = {
         ],
       },
       {
-        key: "excavationIssues",
-        label: "Excavation issues",
-        type: "checks",
-        wide: true,
-        options: [
-          "Excavator dug prior to verifying marks by test-hole (POTHOLE)",
-          "Excavator failed to maintain clearance after verifying marks",
-          "Excavator failed to protect shore/support facilities",
-          "Improper back filling practices",
-          "Marks faded or not maintained",
-          "Improper excavation practice not listed above",
-        ],
-      },
-      {
         key: "locating",
         label: "Locating issues",
         type: "checks",
@@ -129,6 +116,20 @@ export const OM_SECTIONS: Record<string, OmSection> = {
           "Facility MARKED inaccurately due to incorrect facility records/maps",
           "Facility MARKED inaccurately due to LOCATOR error",
           "Facility MARKED inaccurately due to tracer wire",
+        ],
+      },
+      {
+        key: "excavationIssues",
+        label: "Excavation issues",
+        type: "checks",
+        wide: true,
+        options: [
+          "Excavator dug prior to verifying marks by test-hole (POTHOLE)",
+          "Excavator failed to maintain clearance after verifying marks",
+          "Excavator failed to protect shore/support facilities",
+          "Improper back filling practices",
+          "Marks faded or not maintained",
+          "Improper excavation practice not listed above",
         ],
       },
       {
@@ -213,8 +214,6 @@ export const OM_SECTIONS: Record<string, OmSection> = {
       { key: "oldMeterNumber", label: "Old meter number", type: "text" },
       { key: "oldMeterReading", label: "Old meter reading", type: "text" },
       { key: "oldMeterType", label: "Old meter type", type: "text" },
-      { key: "meterDate", label: "Date", type: "date" },
-      { key: "meterTime", label: "Time", type: "time" },
       { key: "outsideContractor", label: "Outside contractor?", type: "yesno" },
       { key: "contractorName", label: "Name of contractor", type: "text", showIf: { key: "outsideContractor", equals: "Yes" } },
     ],
@@ -222,12 +221,13 @@ export const OM_SECTIONS: Record<string, OmSection> = {
 };
 
 // Order the sections print in, whatever order they were added.
-const SECTION_ORDER = ["survey", "leak", "excavation", "riser", "kind", "pipe", "pipeService", "pressure", "plastic", "materials", "meter"];
+const SECTION_ORDER = ["survey", "leak", "excavation", "riser", "kind", "pipe", "pipeService", "pressure", "plastic", "meter", "materials"];
 
-// On every work order (everything but a site survey), because pipeline safety requires answers in them.
-const ALWAYS = ["leak", "kind", "plastic"];
-// Sections a technician can add by hand.
-export const OPTIONAL_SECTIONS = SECTION_ORDER.filter((id) => !["survey", "excavation", "kind", "leak", "plastic"].includes(id));
+// The standard sheet, in its own order (excavation joins in when the leak's cause is Excavation). Materials used is
+// the one extra box: for billing, not on the paper sheet.
+const SHEET = ["leak", "kind", "pipe", "pipeService", "pressure", "plastic", "meter", "materials"];
+// Sections an older report may have carried besides the sheet.
+export const OPTIONAL_SECTIONS = ["riser"];
 
 // Signed off at the bottom of every report (name of tech and signature are stored on their own).
 export const OM_SIGNOFF_FIELDS: OmField[] = [{ key: "completedBy", label: "Completed by", type: "text" }];
@@ -240,7 +240,10 @@ const DEFAULT_NARRATIVE: OmNarrative = { title: "What was done", label: OM_NARRA
 
 export type OmJobType = { id: string; label: string; blurb: string; sections: string[]; preset?: OmData; narrative?: Partial<OmNarrative> };
 
+// "work" is the standard sheet and "survey" the site-info visit; those are the two a new report can be. The others are
+// kinds of reports saved before the sheet became one form, kept so they still read and edit.
 export const OM_JOB_TYPES: OmJobType[] = [
+  { id: "work", label: "Work order", blurb: "The standard O&M sheet", sections: [] },
   { id: "leak", label: "Gas leak repair", blurb: "Leak details, pipe, pressure test, plastic components, materials", sections: ["pressure", "materials"] },
   { id: "service", label: "New service", blurb: "Service pipe, pressure test, plastic components, materials, meter", sections: ["pressure", "materials", "meter"], preset: { pipeKind: "Service" } },
   { id: "meter", label: "Meter change", blurb: "Old and new meter, materials", sections: ["meter", "materials"] },
@@ -259,15 +262,13 @@ export const omJobType = (id: string) => OM_JOB_TYPES.find((j) => j.id === id);
 
 export const omNarrative = (jobTypeId: string): OmNarrative => ({ ...DEFAULT_NARRATIVE, ...(omJobType(jobTypeId)?.narrative ?? {}) });
 
-// A site survey is its own thing; every other job carries the required sections, and the pipe sheet that matches
-// "main or service" (the main one until Service is picked). The other pipe sheet can be added by hand.
+// A site survey is its own thing; every work order is the whole standard sheet.
 function includedSections(jobTypeId: string, extras: string[], data: OmData): Set<string> {
   const jt = omJobType(jobTypeId);
   if (!jt) return new Set();
   const included = new Set([...jt.sections, ...extras]);
   if (jobTypeId === "survey") return included;
-  for (const id of ALWAYS) included.add(id);
-  included.add(data.pipeKind === "Service" ? "pipeService" : "pipe");
+  for (const id of SHEET) included.add(id);
   if (data.cause === "Excavation" && data.leakFound === "Leak found") included.add("excavation");
   return included;
 }
@@ -275,13 +276,6 @@ function includedSections(jobTypeId: string, extras: string[], data: OmData): Se
 export function sectionsFor(jobTypeId: string, extras: string[], data: OmData): OmSection[] {
   const included = includedSections(jobTypeId, extras, data);
   return SECTION_ORDER.filter((id) => included.has(id)).map((id) => OM_SECTIONS[id]);
-}
-
-// Sections that can still be added to this job.
-export function addableSections(jobTypeId: string, extras: string[], data: OmData = {}): OmSection[] {
-  if (!omJobType(jobTypeId)) return [];
-  const included = includedSections(jobTypeId, extras, data);
-  return OPTIONAL_SECTIONS.filter((id) => !included.has(id)).map((id) => OM_SECTIONS[id]);
 }
 
 // The boxes pipeline safety requires on every work order (highlighted on their copy of the form). Keys here; the
@@ -375,6 +369,7 @@ export function cleanOmData(jobTypeId: string, extras: string[], raw: unknown, o
   const take = (fields: OmField[]) => {
     for (const f of fields) {
       if (f.officeOnly && !opts.isAdmin) continue;
+      if (f.surveyOnly && jobTypeId !== "survey") continue;
       if (!fieldVisible(f, out)) continue;
       const v = src[f.key];
       if (f.type === "choice" || f.type === "yesno") {
