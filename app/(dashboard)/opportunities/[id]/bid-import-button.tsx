@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { requestBidImportUpload, splitBidImportFile, extractBidImportChunk, saveBidImportItems } from "./bid-import-actions";
+import { saveQuoteFromPdf } from "./quote-import-actions";
+import { isPriced } from "@/lib/quote-import";
 
 export default function BidImportButton({ opportunityId }: { opportunityId: string }) {
   const router = useRouter();
@@ -33,7 +35,7 @@ export default function BidImportButton({ opportunityId }: { opportunityId: stri
     }
     if (
       !confirm(
-        "Extract line items from this PDF with Claude? This uses paid API usage — typically well under $1 for a short form, a few dollars for a long multi-page rate schedule. Large schedules can take several minutes; keep this tab open until it finishes."
+        "Extract line items from this PDF with Claude? If it is a priced quote, its lines, rates and total replace the items already on this bid. This uses paid API usage — typically well under $1 for a short form, a few dollars for a long multi-page rate schedule. Large schedules can take several minutes; keep this tab open until it finishes."
       )
     )
       return;
@@ -98,6 +100,35 @@ export default function BidImportButton({ opportunityId }: { opportunityId: stri
       const failures = outcomes.filter((o) => o.error).map((o) => `${o.filename} could not be processed (${o.error}).`);
 
       setProgress("Saving items…");
+      // A priced quote comes in exactly as quoted (rates and total, no markup added); a blank bid form just adds items.
+      if (isPriced(items)) {
+        if (failures.length) {
+          setMessage({ type: "error", text: `Part of that quote couldn't be read, so nothing was changed. ${failures.join(" ")}` });
+          return;
+        }
+        const first = <K extends "quoteNumber" | "expires" | "total" | "tax">(k: K) => succeeded.map((o) => o.result![k]).filter((v) => v != null).pop() ?? null;
+        const expires = first("expires") as string | null;
+        const quote = await saveQuoteFromPdf(opportunityId, {
+          number: first("quoteNumber") as string | null,
+          customer: null,
+          email: null,
+          expires: expires && /^\d{4}-\d{2}-\d{2}$/.test(expires) ? expires : null,
+          total: first("total") as number | null,
+          tax: first("tax") as number | null,
+          lines: items.map((i) => ({ item: i.item, description: i.description, qty: i.qty, rate: i.rate, amount: i.amount })),
+        });
+        if (quote.error) {
+          setMessage({ type: "error", text: quote.error });
+          return;
+        }
+        setMessage({
+          type: quote.warning ? "error" : "success",
+          text: quote.warning || `Quote is on the bid: ${quote.imported} line${quote.imported === 1 ? "" : "s"}, ${quote.total!.toLocaleString("en-US", { style: "currency", currency: "USD" })}.`,
+        });
+        formRef.current?.reset();
+        router.refresh();
+        return;
+      }
       const saved = await saveBidImportItems(opportunityId, items);
       if (saved.error) {
         setMessage({ type: "error", text: saved.error });

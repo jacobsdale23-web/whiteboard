@@ -13,20 +13,27 @@ const ExtractedItemSchema = z.object({
     .enum(BID_CATEGORIES as [string, ...string[]])
     .nullable()
     .describe("closest matching bid category for this line item, or null if none fit well"),
+  item: z.string().nullable().describe("priced quotes only: the Product/Service name column exactly as printed; null otherwise"),
+  rate: z.number().nullable().describe("the unit price / rate printed on this line; null if the column is blank or absent"),
+  amount: z.number().nullable().describe("the line amount / extension printed on this line; null if blank or absent"),
 });
 
 const BidImportSchema = z.object({
   items: z.array(ExtractedItemSchema),
   notes: z.string().describe("anything ambiguous, illegible, or that needed judgment while transcribing — empty string if none"),
+  quoteNumber: z.string().nullable().describe("priced quotes only: the estimate/quote number; null otherwise"),
+  expires: z.string().nullable().describe("priced quotes only: the expiration date as YYYY-MM-DD; null if not shown"),
+  total: z.number().nullable().describe("priced quotes only: the printed grand total; null if not shown"),
+  tax: z.number().nullable().describe("priced quotes only: the printed sales tax amount; null if none"),
 });
 
 export type BidImportResult = z.infer<typeof BidImportSchema>;
 
-const IMPORT_PROMPT = `You are transcribing a unit-price bid schedule (a "Schedule of Values" or "Unit Price Form", often a Louisiana Uniform Public Work Bid Form or similar owner-provided bid schedule) for a natural gas pipeline contractor preparing a bid.
+const IMPORT_PROMPT = `You are transcribing a document for a natural gas pipeline contractor preparing a bid. It is either an owner's unit-price bid schedule (a "Schedule of Values" or "Unit Price Form", often a Louisiana Uniform Public Work Bid Form) with the price columns left blank, or the contractor's own PRICED quote / estimate (usually printed from QuickBooks).
 
 Extract every line item exactly as it appears: the reference/item number, the full description, the quantity, and the unit of measure. These are usually laid out in a repeating table structure with fields like "REF. NO.", "DESCRIPTION", "QUANTITY", and "UNIT OF MEASURE".
 
-CRITICAL: Transcribe quantities and reference numbers EXACTLY as written. Never estimate, round, or invent a number that isn't explicitly stated in the document — these are used for real bid pricing. If a field is genuinely blank or illegible, note it in "notes" rather than guessing at a value. Do NOT extract unit price or extension columns — those are intentionally left blank in the source for the bidder to fill in, and this tool computes them separately.
+CRITICAL: Transcribe quantities and reference numbers EXACTLY as written. Never estimate, round, or invent a number that isn't explicitly stated in the document — these are used for real bid pricing. If a field is genuinely blank or illegible, note it in "notes" rather than guessing at a value. PRICES: copy each line's rate (unit price) and amount exactly as printed; return null where a price column is blank or absent, and never calculate or fill one in yourself. On a priced quote, also return its number, expiration date, sales tax and grand total, keep each line's description exactly as written (including notes about what is or isn't included), use quantity 1 where a priced line shows none, and use an empty unit if no unit column exists. Do not return subtotal, tax or total rows as line items.
 
 For each item, suggest the closest matching bid category from this list, or null if none fit well: ${BID_CATEGORIES.join(", ")}.`;
 

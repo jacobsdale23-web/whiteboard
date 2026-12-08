@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { saveBidItem, deleteBidItem, saveEstimateDetails, exportEstimateExcel, type BidItemInput, type EstimateDetailsInput } from "./estimate-actions";
 import { BID_CATEGORIES, computeEstimateSummary } from "@/lib/estimate";
 import BidImportButton from "./bid-import-button";
+import QbQuotePull from "./qb-quote-pull";
 
 type BidItem = {
   id: string;
@@ -50,6 +51,18 @@ export default function EstimateSection({ opportunityId, items, details }: { opp
     salesTaxPercent: details?.salesTaxPercent ?? "0",
     bondInsuranceCost: details?.bondInsuranceCost ?? "0",
   });
+
+  // A quote import changes the saved markups underneath the page: follow them.
+  useEffect(() => {
+    if (!details) return;
+    setMarkup({
+      overheadPercent: details.overheadPercent,
+      profitPercent: details.profitPercent,
+      contingencyPercent: details.contingencyPercent,
+      salesTaxPercent: details.salesTaxPercent,
+      bondInsuranceCost: details.bondInsuranceCost,
+    });
+  }, [details?.overheadPercent, details?.profitPercent, details?.contingencyPercent, details?.salesTaxPercent, details?.bondInsuranceCost]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sorted = useMemo(() => items.slice().sort((a, b) => Number(a.order) - Number(b.order)), [items]);
   const summary = useMemo(() => computeEstimateSummary(sorted.map((i) => ({ qty: i.qty, unitPrice: i.unitPrice })), markup), [sorted, markup]);
@@ -122,6 +135,8 @@ export default function EstimateSection({ opportunityId, items, details }: { opp
           </div>
         </div>
 
+        <QbQuotePull opportunityId={opportunityId} existingItems={sorted.length} />
+
         {sorted.length ? (
           <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "0.8rem" }}>
@@ -171,7 +186,8 @@ export default function EstimateSection({ opportunityId, items, details }: { opp
         )}
       </div>
 
-      <form action={handleSaveDetails} style={cardStyle}>
+      {/* Re-keyed so the boxes show what an imported quote filled in (number, valid-until, email). */}
+      <form key={`${details?.bidNumber}|${details?.bidValidUntil}|${details?.contactEmail}`} action={handleSaveDetails} style={cardStyle}>
         <h3 style={{ fontSize: "1.02rem", textTransform: "uppercase", marginBottom: 14 }}>Bid Summary</h3>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px,1fr))", gap: 10, marginBottom: 18 }}>
           <Stat label="Direct Cost Subtotal" value={fmt(summary.directCost)} />
@@ -304,7 +320,8 @@ function BidItemModal({ opportunityId, item, nextItemNo }: { opportunityId: stri
               </Field>
               <Field label="Category">
                 <select name="category" defaultValue={item?.category || BID_CATEGORIES[0]} style={inputStyle}>
-                  {BID_CATEGORIES.map((c) => (
+                  {/* Lines from a quote are filed under their QuickBooks product name. */}
+                  {(item && !BID_CATEGORIES.includes(item.category) ? [item.category, ...BID_CATEGORIES] : BID_CATEGORIES).map((c) => (
                     <option key={c} value={c}>
                       {c}
                     </option>
