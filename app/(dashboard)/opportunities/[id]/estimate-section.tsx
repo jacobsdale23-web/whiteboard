@@ -159,8 +159,8 @@ export default function EstimateSection({ opportunityId, items, details }: { opp
                       <td style={{ ...tdStyle, fontFamily: "inherit", whiteSpace: "normal", minWidth: 180 }}>{item.description}</td>
                       <td style={tdStyle}>{item.qty}</td>
                       <td style={tdStyle}>{item.unit}</td>
-                      <td style={tdStyle}>${Number(item.unitPrice).toLocaleString()}</td>
-                      <td style={tdStyle}>${total.toLocaleString()}</td>
+                      <td style={tdStyle}>{fmt(Number(item.unitPrice))}</td>
+                      <td style={tdStyle}>{fmt(total)}</td>
                       <td style={{ ...tdStyle, fontFamily: "inherit", whiteSpace: "normal", minWidth: 140, color: "var(--muted)" }}>{item.notes}</td>
                       <td style={tdStyle}>
                         <div style={{ display: "flex", gap: 4 }}>
