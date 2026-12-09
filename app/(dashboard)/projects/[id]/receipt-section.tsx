@@ -5,6 +5,7 @@ import { requestReceiptUpload, scanReceipt, saveReceipt, discardReceiptUpload } 
 import CollapsibleCard from "./collapsible-card";
 import { TM_RECEIPT_CATEGORIES } from "@/lib/receipt-categories";
 import { shrinkPhoto } from "@/lib/shrink-photo";
+import { saveErrorMessage } from "@/lib/app-version";
 
 type LineItem = { itemNo: string; description: string | null };
 
@@ -69,8 +70,8 @@ export default function ReceiptSection({
         aiAmount: scan.total ?? null,
         scanFailed: !!scan.error || (!scan.vendor && !scan.total),
       });
-    } catch {
-      setError("Something went wrong. Please try again.");
+    } catch (e) {
+      setError(saveErrorMessage(e, "Something went wrong. Please try again."));
     } finally {
       setBusy("");
       if (cameraRef.current) cameraRef.current.value = "";
@@ -102,8 +103,8 @@ export default function ReceiptSection({
       URL.revokeObjectURL(draft.previewUrl);
       setDraft(null);
       setDone(true);
-    } catch {
-      setError("Couldn't save the receipt. Please try again.");
+    } catch (e) {
+      setError(saveErrorMessage(e, "Couldn't save the receipt. Please try again."));
     } finally {
       setBusy("");
     }

@@ -6,6 +6,7 @@ import { setProjectDates, setProjectStatus } from "../board/actions";
 import type { GanttProject } from "@/lib/gantt";
 import { findConflicts, rangeLabel, type SchedRow } from "@/lib/schedule";
 import ScheduleSection from "../projects/[id]/schedule-section";
+import { saveErrorText } from "@/lib/app-version";
 
 const STATUS_CHOICES = [
   { value: "upcoming", label: "Upcoming", hint: "Not started yet" },
@@ -42,7 +43,7 @@ export default function StatusDialog({ project, readOnly, crew, names, projectNa
         await setProjectDates(project.id, start || null, end || null);
         setDatesSaved(true);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Couldn't change the dates.");
+        setError(saveErrorText(e, "Couldn't change the dates."));
       }
     });
   }
@@ -55,7 +56,7 @@ export default function StatusDialog({ project, readOnly, crew, names, projectNa
         await setProjectStatus(project.id, status);
         onClose();
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Couldn't change the status.");
+        setError(saveErrorText(e, "Couldn't change the status."));
       }
     });
   }

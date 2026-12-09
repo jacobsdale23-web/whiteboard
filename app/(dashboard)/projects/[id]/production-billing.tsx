@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { getProductionDraft, type ProductionDraft } from "./payapp-actions";
 import type { PayAppDraft } from "./payapp-modal";
 import { fmtQty } from "@/lib/production";
+import { saveErrorMessage } from "@/lib/app-version";
 
 const shortDate = (iso: string) => {
   const [y, m, d] = iso.split("-");
@@ -39,8 +40,8 @@ export default function GenerateFromLogs({
       const res = await getProductionDraft(projectId, from, to);
       if (res.error) setError(res.error);
       setDraft(res.error ? null : res);
-    } catch {
-      setError("Couldn't compile the daily logs. Please try again.");
+    } catch (e) {
+      setError(saveErrorMessage(e, "Couldn't compile the daily logs. Please try again."));
     } finally {
       setLoading(false);
     }

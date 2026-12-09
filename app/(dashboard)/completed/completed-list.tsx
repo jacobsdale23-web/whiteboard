@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { setProjectBilled, setProjectPm, setProjectStatus } from "../board/actions";
+import { saveErrorText } from "@/lib/app-version";
 
 type Project = {
   id: string;
@@ -31,7 +32,7 @@ export default function CompletedList({ projects, canEdit, pmPool }: { projects:
       try {
         await setProjectPm(id, pm || null);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Couldn't change the PM.");
+        setError(saveErrorText(e, "Couldn't change the PM."));
       }
     });
   }

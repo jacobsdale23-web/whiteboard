@@ -4,6 +4,7 @@ import { useState } from "react";
 import { saveProject, deleteProject, type ProjectInput } from "./actions";
 import { JOB_KINDS, JOB_KIND_HINTS, JOB_KIND_LABELS, cleanJobKind } from "@/lib/job-kinds";
 import LocationInput from "../location-input";
+import { saveErrorText } from "@/lib/app-version";
 
 export type ParentOption = { id: string; label: string };
 
@@ -76,7 +77,7 @@ export default function ProjectFormModal({ project, crewList, pmList = [], paren
       await saveProject(project?.id ?? null, data);
       setOpen(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't save that project.");
+      setError(saveErrorText(e, "Couldn't save that project."));
     } finally {
       setSaving(false);
     }

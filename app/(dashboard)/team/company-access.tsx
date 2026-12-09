@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { setAllCompanies, setCompanyAccess } from "./actions";
+import { saveErrorText } from "@/lib/app-version";
 
 type Company = { id: string; shortName: string };
 
@@ -29,7 +30,7 @@ export default function CompanyAccess({
       try {
         await fn();
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Couldn't update company access.");
+        setError(saveErrorText(e, "Couldn't update company access."));
       }
     });
   }

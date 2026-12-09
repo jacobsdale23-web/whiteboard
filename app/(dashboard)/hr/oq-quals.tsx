@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { deleteOqQual, saveOqQualBatch } from "./actions";
 import { OQ_DEFAULT_YEARS, addYears, oqState, today, type OqState } from "@/lib/hr";
 import { btn, chip, dangerBtn, grid2, input, label, primaryBtn, td, th, type Tone } from "./hr-styles";
+import { saveErrorMessage } from "@/lib/app-version";
 
 export type QualRow = { id: string; taskCode: string; taskName: string; qualifiedDate: string; expiresDate: string | null };
 export type OqTask = { code: string; name: string };
@@ -62,8 +63,8 @@ export default function OqQuals({ employeeId, quals, tasks }: { employeeId: stri
       if (res.error) return setError(res.error);
       reset();
       router.refresh();
-    } catch {
-      setError("Couldn't save. Please try again.");
+    } catch (e) {
+      setError(saveErrorMessage(e, "Couldn't save. Please try again."));
     } finally {
       setBusy(false);
     }

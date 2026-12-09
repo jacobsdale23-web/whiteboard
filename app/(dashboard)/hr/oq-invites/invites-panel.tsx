@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { createGroupInvite, createInvites, createManualInvite, deleteInvite, resendInvite, restoreInvite, revokeInvite } from "../oq-actions";
 import { btn, card, chip, dangerBtn, grid2, input, label, primaryBtn, td, th } from "../hr-styles";
+import { saveErrorMessage } from "@/lib/app-version";
 
 export type InviteInfo = { id: string; link: string; revoked: boolean; sentAt: string | null; lastUsedAt: string | null; useCount: number };
 export type PersonRow = { id: string; name: string; company: string; position: string | null; email: string | null; invite: InviteInfo | null };
@@ -46,8 +47,8 @@ export default function InvitesPanel({
       const r = await fn();
       after?.(r);
       router.refresh();
-    } catch {
-      setError("Something went wrong. Please try again.");
+    } catch (e) {
+      setError(saveErrorMessage(e, "Something went wrong. Please try again."));
     } finally {
       setBusy(false);
     }

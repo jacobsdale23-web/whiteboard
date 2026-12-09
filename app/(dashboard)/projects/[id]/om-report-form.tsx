@@ -17,6 +17,7 @@ import {
   type OmValue,
 } from "@/lib/om-report";
 import { discardOmPhoto, getOmPhotoUrls, requestOmPhotoUpload, saveOmReport } from "./om-report-actions";
+import { saveErrorMessage } from "@/lib/app-version";
 
 export type OmReportRow = {
   id: string;
@@ -115,8 +116,8 @@ export default function OmReportForm({
       const put = await fetch(req.uploadUrl, { method: "PUT", headers: { "Content-Type": blob.type || "image/jpeg" }, body: blob });
       if (!put.ok) return setError("The photo upload failed. Please try again.");
       setPhotos((p) => [...p, { key: req.storageKey!, caption: "", previewUrl: URL.createObjectURL(blob), isNew: true }]);
-    } catch {
-      setError("Couldn't upload that photo. Please try again.");
+    } catch (e) {
+      setError(saveErrorMessage(e, "Couldn't upload that photo. Please try again."));
     } finally {
       setBusy("");
       if (cameraRef.current) cameraRef.current.value = "";
@@ -148,8 +149,8 @@ export default function OmReportForm({
       );
       if (res.error) return setError(res.error);
       onDone();
-    } catch {
-      setError("Couldn't save that. Please try again.");
+    } catch (e) {
+      setError(saveErrorMessage(e, "Couldn't save that. Please try again."));
     } finally {
       setSaving(false);
     }

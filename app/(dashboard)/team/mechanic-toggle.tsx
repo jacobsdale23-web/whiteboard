@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { setMechanic } from "./actions";
+import { saveErrorText } from "@/lib/app-version";
 
 export default function MechanicToggle({ userId, isMechanic }: { userId: string; isMechanic: boolean }) {
   const [pending, startTransition] = useTransition();
@@ -13,7 +14,7 @@ export default function MechanicToggle({ userId, isMechanic }: { userId: string;
       try {
         await setMechanic(userId, !isMechanic);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Couldn't update mechanic access.");
+        setError(saveErrorText(e, "Couldn't update mechanic access."));
       }
     });
   }

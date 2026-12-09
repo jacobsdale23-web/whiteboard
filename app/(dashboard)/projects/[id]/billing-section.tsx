@@ -32,6 +32,7 @@ import { invoiceSite } from "@/lib/tm-sites";
 // Whether White Board can send invoices to this company's QuickBooks.
 export type QbStatus = { configured: boolean; connected: boolean; companyName: string | null; realmId: string | null };
 import { warningKey, warningKind } from "@/lib/tm-ack";
+import { saveErrorMessage, saveErrorText } from "@/lib/app-version";
 
 type BillingRate = { id: string; position: string; hourlyRate: string };
 type BillingTask = {
@@ -365,7 +366,7 @@ function InvoicesSubsection({
                   else if (res.note) setNotice(res.note);
                 }
               } catch (err) {
-                setError(err instanceof Error ? err.message : "Couldn't generate that invoice.");
+                setError(saveErrorText(err, "Couldn't generate that invoice."));
               }
             });
           }}
@@ -479,8 +480,8 @@ function InvoiceCard({ projectId, invoice, tasks, qb, siteLinesDefault }: { proj
       try {
         const res = (await action()) as { error?: string } | undefined;
         if (res && res.error) setMsg(res.error);
-      } catch {
-        setMsg("Something went wrong. Try again, and tell Jacob if it keeps happening.");
+      } catch (e) {
+        setMsg(saveErrorMessage(e, "Something went wrong. Try again, and tell Jacob if it keeps happening."));
       }
     });
   }

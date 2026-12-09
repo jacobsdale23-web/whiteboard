@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { saveEmployee } from "./actions";
 import { DA_PROGRAM, EMPLOYEE_STATUSES } from "@/lib/hr";
 import { btn, grid2, input, label, primaryBtn } from "./hr-styles";
+import { saveErrorMessage } from "@/lib/app-version";
 
 export type EmployeeRow = {
   id: string;
@@ -60,8 +61,8 @@ export default function EmployeeForm({ employee, companies, defaultCompanyId }: 
       if (editing) setSaved(true);
       else setOpen(false);
       router.refresh();
-    } catch {
-      setError("Couldn't save. Please try again.");
+    } catch (e) {
+      setError(saveErrorMessage(e, "Couldn't save. Please try again."));
     } finally {
       setBusy(false);
     }

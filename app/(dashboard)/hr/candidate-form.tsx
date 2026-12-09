@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { saveCandidate } from "./actions";
 import { CANDIDATE_STAGES } from "@/lib/hr";
 import { btn, grid2, input, label, primaryBtn } from "./hr-styles";
+import { saveErrorMessage } from "@/lib/app-version";
 
 export type CandidateRow = {
   id: string;
@@ -55,8 +56,8 @@ export default function CandidateForm({ candidate, companies, defaultCompanyId }
         if (res.id) return router.push(`/hr/candidates/${res.id}`);
       }
       router.refresh();
-    } catch {
-      setError("Couldn't save. Please try again.");
+    } catch (e) {
+      setError(saveErrorMessage(e, "Couldn't save. Please try again."));
     } finally {
       setBusy(false);
     }

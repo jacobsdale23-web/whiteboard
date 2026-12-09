@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { setSafety } from "./actions";
+import { saveErrorText } from "@/lib/app-version";
 
 export default function SafetyToggle({ userId, isSafety }: { userId: string; isSafety: boolean }) {
   const [pending, startTransition] = useTransition();
@@ -13,7 +14,7 @@ export default function SafetyToggle({ userId, isSafety }: { userId: string; isS
       try {
         await setSafety(userId, !isSafety);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Couldn't update safety coordinator access.");
+        setError(saveErrorText(e, "Couldn't update safety coordinator access."));
       }
     });
   }

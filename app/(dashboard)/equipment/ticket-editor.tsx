@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { editEquipmentTicket, deleteEquipmentTicket } from "./actions";
+import { saveErrorMessage } from "@/lib/app-version";
 
 type Props = {
   id: string;
@@ -29,8 +30,8 @@ export default function TicketEditor({ id, equipment, urgency, problem, suspecte
         if (res.error) return setError(res.error);
         setEditing(false);
         router.refresh();
-      } catch {
-        setError("Couldn't save. Please try again.");
+      } catch (e) {
+        setError(saveErrorMessage(e, "Couldn't save. Please try again."));
       }
     });
   }
@@ -42,8 +43,8 @@ export default function TicketEditor({ id, equipment, urgency, problem, suspecte
         const res = await deleteEquipmentTicket(id);
         if (res.error) return setError(res.error);
         router.refresh();
-      } catch {
-        setError("Couldn't delete. Please try again.");
+      } catch (e) {
+        setError(saveErrorMessage(e, "Couldn't delete. Please try again."));
       }
     });
   }

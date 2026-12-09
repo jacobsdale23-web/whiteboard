@@ -6,6 +6,7 @@ import { saveBidItem, deleteBidItem, saveEstimateDetails, exportEstimateExcel, t
 import { BID_CATEGORIES, computeEstimateSummary } from "@/lib/estimate";
 import BidImportButton from "./bid-import-button";
 import QbQuotePull from "./qb-quote-pull";
+import { saveErrorText } from "@/lib/app-version";
 
 type BidItem = {
   id: string;
@@ -288,7 +289,7 @@ function BidItemModal({ opportunityId, item, nextItemNo }: { opportunityId: stri
       await saveBidItem(opportunityId, item?.id ?? null, data);
       setOpen(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't save that item.");
+      setError(saveErrorText(e, "Couldn't save that item."));
     } finally {
       setSaving(false);
     }

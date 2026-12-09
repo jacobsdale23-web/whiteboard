@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { addEquipmentTicket } from "./equipment-actions";
 import CollapsibleCard from "./collapsible-card";
+import { saveErrorMessage } from "@/lib/app-version";
 
 export default function EquipmentSection({ projectId }: { projectId: string }) {
   const [showForm, setShowForm] = useState(false);
@@ -21,8 +22,8 @@ export default function EquipmentSection({ projectId }: { projectId: string }) {
       }
       setShowForm(false);
       setSent(true);
-    } catch {
-      setError("Couldn't send that ticket. Please try again.");
+    } catch (e) {
+      setError(saveErrorMessage(e, "Couldn't send that ticket. Please try again."));
     } finally {
       setPending(false);
     }

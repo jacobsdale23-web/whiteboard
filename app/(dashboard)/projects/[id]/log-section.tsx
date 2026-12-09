@@ -10,6 +10,7 @@ import { MAX_LOG_PHOTOS } from "@/lib/log-photos";
 
 import { POSITIONS } from "@/lib/positions";
 import { byItemNo, fmtQty } from "@/lib/production";
+import { isStaleVersionError, reloadForNewVersion, STALE_VERSION_MESSAGE } from "@/lib/app-version";
 
 type LogEntry = {
   id: string;
@@ -38,6 +39,52 @@ type PhotoDraft = { key: string; caption: string; previewUrl?: string; isNew?: b
 const today = () => new Date().toISOString().slice(0, 10);
 const localDay = () => new Date().toLocaleDateString("en-CA"); // the crew's own calendar day, not UTC
 const NO_TASK = "__none__";
+
+// A log being filled in, kept on the phone as it is typed. If White Board is updated while the form is open, the save
+// fails until the page reloads; the form then reloads itself and this puts everything back. Also covers a phone
+// that closed the page by accident. One per job; cleared when the log is saved, cancelled or discarded.
+type LogDraft = {
+  savedAt: number;
+  reloaded?: boolean; // the page reloaded itself for an update: reopen the form straight away
+  editingId: string | null; // fixing a saved log, or null for a new one
+  date: string;
+  leakNumber: string;
+  taskNumber: string;
+  foreman: string;
+  locusviewNumber: string;
+  address: string;
+  lineItem: string;
+  scopeChange: boolean;
+  description: string;
+  crew: { name: string; position: string; hours: string }[];
+  quantities: { itemNo: string; qty: string }[];
+  photos: { key: string; caption: string; isNew?: boolean }[];
+};
+const DRAFT_DAYS = 7;
+const draftKey = (projectId: string) => `wb-log-draft-${projectId}`;
+function readDraft(projectId: string): LogDraft | null {
+  try {
+    const d = JSON.parse(localStorage.getItem(draftKey(projectId)) || "null");
+    if (!d || typeof d.savedAt !== "number" || Date.now() - d.savedAt > DRAFT_DAYS * 86_400_000) return null;
+    return d as LogDraft;
+  } catch {
+    return null;
+  }
+}
+function writeDraft(projectId: string, d: LogDraft) {
+  try {
+    localStorage.setItem(draftKey(projectId), JSON.stringify(d));
+  } catch {
+    // storage full or blocked: the form still works, just without a kept copy
+  }
+}
+function clearDraft(projectId: string) {
+  try {
+    localStorage.removeItem(draftKey(projectId));
+  } catch {
+    // nothing kept
+  }
+}
 
 function PickOrAdd({
   name,
@@ -111,21 +158,33 @@ function LogForm({
   onDone: () => void;
 }) {
   const editing = !!initial;
+  // What was typed into this same form before (kept on the phone): picks up where they left off.
+  // The form only ever mounts in the browser (after a tap or a reload), so reading storage here is safe.
+  const [prefill] = useState<LogDraft | null>(() => {
+    const d = readDraft(projectId);
+    return d && (d.editingId ?? null) === (initial?.id ?? null) ? d : null;
+  });
   // Leak numbers for this task request (plus ones not tied to any task); everything when no task is in play.
-  const activeTask = initial ? initial.taskNumber || undefined : lockedTask ?? defaultTask;
+  const activeTask = (prefill?.taskNumber || undefined) ?? (initial ? initial.taskNumber || undefined : lockedTask ?? defaultTask);
   const leakChoices = activeTask ? leakNumbers.filter((l) => !l.task || l.task === activeTask) : leakNumbers;
   const listId = useId();
-  const [date, setDate] = useState(initial?.date || today());
-  const [qtyRows, setQtyRows] = useState<QtyRow[]>((initial?.quantities || []).map((q, i) => ({ key: i, itemNo: q.itemNo, qty: String(q.qty) })));
+  const [date, setDate] = useState(prefill?.date || initial?.date || today());
+  const [qtyRows, setQtyRows] = useState<QtyRow[]>(
+    prefill
+      ? prefill.quantities.map((q, i) => ({ key: i, itemNo: q.itemNo, qty: q.qty }))
+      : (initial?.quantities || []).map((q, i) => ({ key: i, itemNo: q.itemNo, qty: String(q.qty) }))
+  );
   const sortedItems = lineItems.slice().sort((a, b) => byItemNo(a.itemNo, b.itemNo));
   const itemLabel = (li: LineItem) => `${li.itemNo} — ${li.description || ""}${li.unit ? ` (${li.unit})` : ""}`;
-  const [foreman, setForeman] = useState(initial?.foreman || "");
+  const [foreman, setForeman] = useState(prefill?.foreman ?? initial?.foreman ?? "");
   const [crewRows, setCrewRows] = useState<CrewRow[]>(
-    initial?.crew?.length
-      ? initial.crew.map((c, i) => ({ key: i, name: c.name, position: c.position || "Operator", hours: String(c.hours) }))
-      : [{ key: 0, name: "", position: "Operator", hours: "" }]
+    prefill?.crew.length
+      ? prefill.crew.map((c, i) => ({ key: i, name: c.name, position: c.position || "Operator", hours: c.hours }))
+      : initial?.crew?.length
+        ? initial.crew.map((c, i) => ({ key: i, name: c.name, position: c.position || "Operator", hours: String(c.hours) }))
+        : [{ key: 0, name: "", position: "Operator", hours: "" }]
   );
-  const [description, setDescription] = useState(initial?.description || "");
+  const [description, setDescription] = useState(prefill?.description ?? initial?.description ?? "");
   const [suggestion, setSuggestion] = useState("");
   const [improving, setImproving] = useState(false);
   const [aiError, setAiError] = useState("");
@@ -135,12 +194,57 @@ function LogForm({
   const usual = usualCrews[foreman.trim().toLowerCase()] || [];
 
   // Pictures: taken with the phone's camera or chosen from its photos, shrunk, then sent straight to storage.
-  const [photos, setPhotos] = useState<PhotoDraft[]>((initial?.photos || []).map((p) => ({ key: p.key, caption: p.caption })));
+  const [photos, setPhotos] = useState<PhotoDraft[]>(
+    prefill ? prefill.photos.map((p) => ({ key: p.key, caption: p.caption, isNew: p.isNew })) : (initial?.photos || []).map((p) => ({ key: p.key, caption: p.caption }))
+  );
   const [photoBusy, setPhotoBusy] = useState("");
   const cameraRef = useRef<HTMLInputElement>(null);
   const libraryRef = useRef<HTMLInputElement>(null);
   const initialId = initial?.id;
   const hadPhotos = !!initial?.photos?.length;
+
+  // Keep a copy of the form on the phone as it is filled in. Read from the form itself, so it is always current.
+  const formRef = useRef<HTMLFormElement>(null);
+  const [touched, setTouched] = useState(!!prefill);
+  const savedKeys = new Set((initial?.photos || []).map((p) => p.key));
+  function keepDraft(extra: Partial<LogDraft> = {}) {
+    const form = formRef.current;
+    if (!form) return;
+    const fd = new FormData(form);
+    const str = (n: string) => String(fd.get(n) || "");
+    const pick = (n: string) => (str(n) === "__new__" ? str(`${n}New`) : str(n));
+    const all = (n: string) => fd.getAll(n).map(String);
+    const [names, positions, hrs] = [all("crewName"), all("crewPosition"), all("crewHours")];
+    const [items, qtys] = [all("qtyItem"), all("qtyValue")];
+    let kept: { key: string; caption: string }[] = [];
+    try {
+      kept = JSON.parse(str("photos") || "[]");
+    } catch {
+      kept = [];
+    }
+    writeDraft(projectId, {
+      savedAt: Date.now(),
+      editingId: initial?.id ?? null,
+      date: str("date"),
+      leakNumber: pick("leakNumber") || "N/A",
+      taskNumber: pick("taskNumber"),
+      foreman: str("foreman"),
+      locusviewNumber: str("locusviewNumber"),
+      address: str("address"),
+      lineItem: str("lineItem"),
+      scopeChange: fd.get("scopeChange") === "on",
+      description: str("description"),
+      crew: names.map((name, i) => ({ name, position: positions[i] || "Operator", hours: hrs[i] || "" })),
+      quantities: items.map((itemNo, i) => ({ itemNo, qty: qtys[i] || "" })),
+      photos: kept.map((p) => ({ key: p.key, caption: p.caption, isNew: !savedKeys.has(p.key) })),
+      ...extra,
+    });
+  }
+  // Rows and photos added with buttons (no typing) are kept too, once the form has been used.
+  useEffect(() => {
+    if (touched) keepDraft();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [touched, crewRows, qtyRows, photos]);
   // Saved pictures come back as links so they can be seen (and removed) while editing.
   useEffect(() => {
     if (!initialId || !hadPhotos) return;
@@ -185,6 +289,7 @@ function LogForm({
 
   function cancel() {
     photos.filter((p) => p.isNew).forEach((p) => void discardLogPhoto(projectId, p.key));
+    clearDraft(projectId);
     onDone();
   }
 
@@ -232,8 +337,19 @@ function LogForm({
         const res = await addLog(projectId, fd);
         if (res.error) return setError(res.error);
       }
+      clearDraft(projectId);
       onDone();
-    } catch {
+    } catch (e) {
+      if (isStaleVersionError(e)) {
+        // This page is from before an update and can't save until it reloads. Keep what was typed, reload, and the
+        // form comes back filled in.
+        keepDraft({ reloaded: true });
+        setError(`White Board was just updated. Reloading the page; what you typed is kept, so just press ${editing ? "Save Changes" : "Add"} again.`);
+        window.setTimeout(() => {
+          if (!reloadForNewVersion()) setError(STALE_VERSION_MESSAGE + " What you typed is kept on this phone.");
+        }, 1500);
+        return;
+      }
       setError("Couldn't save that. Please try again.");
     } finally {
       setSaving(false);
@@ -243,7 +359,17 @@ function LogForm({
   const patchRow = (key: number, patch: Partial<CrewRow>) => setCrewRows((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
   return (
-    <form action={submit} style={{ marginBottom: 18, borderBottom: "1px solid var(--border)", paddingBottom: 16 }}>
+    <form
+      ref={formRef}
+      action={submit}
+      data-draft-kept=""
+      onInput={() => {
+        setTouched(true);
+        keepDraft();
+      }}
+      onChange={() => keepDraft()}
+      style={{ marginBottom: 18, borderBottom: "1px solid var(--border)", paddingBottom: 16 }}
+    >
       {editing && (
         <p style={{ fontSize: "0.82rem", color: "var(--muted)", marginBottom: 12 }}>
           Fixing a mistake on this log. It will be marked as edited. Weekly T&amp;M invoices that were already generated won&apos;t change.
@@ -253,7 +379,7 @@ function LogForm({
         <input type="date" name="date" required style={inputStyle} value={date} onChange={(e) => setDate(e.target.value)} />
       </Field>
       <Field label="Leak Number">
-        <PickOrAdd name="leakNumber" newFirst options={leakChoices} noneLabel="N/A" noneValue="N/A" newPlaceholder="New leak number" initial={initial?.leakNumber} />
+        <PickOrAdd name="leakNumber" newFirst options={leakChoices} noneLabel="N/A" noneValue="N/A" newPlaceholder="New leak number" initial={prefill ? prefill.leakNumber : initial?.leakNumber} />
       </Field>
       <datalist id={listId}>
         {people.map((n) => (
@@ -288,21 +414,21 @@ function LogForm({
               noneLabel="— None —"
               noneValue=""
               newPlaceholder="New task number, e.g. 070.58526"
-              initial={initial ? initial.taskNumber || undefined : defaultTask ?? (taskNumbers.length === 1 ? taskNumbers[0] : undefined)}
+              initial={prefill ? prefill.taskNumber || undefined : initial ? initial.taskNumber || undefined : defaultTask ?? (taskNumbers.length === 1 ? taskNumbers[0] : undefined)}
             />
           )}
         </Field>
         <Field label="Locusview Number">
-          <input type="text" name="locusviewNumber" style={inputStyle} defaultValue={initial?.locusviewNumber || ""} />
+          <input type="text" name="locusviewNumber" style={inputStyle} defaultValue={prefill?.locusviewNumber ?? initial?.locusviewNumber ?? ""} />
         </Field>
       </div>
       <Field label="Address">
-        <input type="text" name="address" placeholder="Job site address" style={inputStyle} defaultValue={initial?.address || ""} />
+        <input type="text" name="address" placeholder="Job site address" style={inputStyle} defaultValue={prefill?.address ?? initial?.address ?? ""} />
       </Field>
       {/* Jobs with production quantities record line items below; the single pick stays only on logs that already used it. */}
-      {(!production || initial?.lineItem) && (
+      {(!production || initial?.lineItem || prefill?.lineItem) && (
         <Field label="Line Item">
-          <select name="lineItem" style={inputStyle} defaultValue={initial?.lineItem || ""}>
+          <select name="lineItem" style={inputStyle} defaultValue={prefill?.lineItem ?? initial?.lineItem ?? ""}>
             <option value="">— No line item —</option>
             {initial?.lineItem && !lineItems.some((li) => li.itemNo === initial.lineItem) && <option value={initial.lineItem}>{initial.lineItem}</option>}
             {sortedItems.map((li) => (
@@ -435,9 +561,9 @@ function LogForm({
         + Add Crew Member
       </button>
 
-      {(hasQuote || initial?.scopeChange) && (
+      {(hasQuote || initial?.scopeChange || prefill?.scopeChange) && (
         <label style={{ display: "flex", alignItems: "flex-start", gap: 8, marginBottom: 14, fontSize: "0.85rem", border: "1px solid var(--border)", borderRadius: 8, padding: "10px 12px", background: "var(--surface-2)" }}>
-          <input type="checkbox" name="scopeChange" defaultChecked={!!initial?.scopeChange} style={{ marginTop: 3 }} />
+          <input type="checkbox" name="scopeChange" defaultChecked={prefill ? prefill.scopeChange : !!initial?.scopeChange} style={{ marginTop: 3 }} />
           <span>
             <strong>This work is different from the quote.</strong> Check this if there was extra work, a change to what was quoted, or something quoted that wasn&apos;t done, and explain below. Leave it unchecked if it went as quoted.
           </span>
@@ -507,7 +633,7 @@ function LogForm({
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={p.previewUrl} alt={`Photo ${i + 1}`} style={{ width: "100%", height: 100, objectFit: "cover", borderRadius: 6 }} />
               ) : (
-                <div style={{ height: 100, display: "grid", placeItems: "center", color: "var(--muted)", fontSize: "0.78rem" }}>Loading…</div>
+                <div style={{ height: 100, display: "grid", placeItems: "center", color: "var(--muted)", fontSize: "0.78rem" }}>{p.isNew ? "📷 Photo kept" : "Loading…"}</div>
               )}
               <input
                 type="text"
@@ -608,6 +734,38 @@ export default function LogSection({
       }
     }
   }
+  // A log kept on this phone from before: reopen it straight away after an update reload, otherwise offer it.
+  const [draftNote, setDraftNote] = useState<null | { kind: "reloaded" | "unfinished"; draft: LogDraft }>(null);
+  const logIds = logs.map((l) => l.id).join(",");
+  useEffect(() => {
+    if (readOnly) return;
+    const d = readDraft(projectId);
+    if (!d) return;
+    // The log being fixed was deleted meanwhile: keep the work as a new log.
+    const fixed = d.editingId && !logIds.split(",").includes(d.editingId) ? { ...d, editingId: null } : d;
+    if (fixed.reloaded) {
+      writeDraft(projectId, { ...fixed, reloaded: false });
+      setDraftNote({ kind: "reloaded", draft: fixed });
+      openDraft(fixed);
+    } else {
+      if (fixed !== d) writeDraft(projectId, fixed);
+      setDraftNote({ kind: "unfinished", draft: fixed });
+    }
+    // Only when the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId, readOnly]);
+  function openDraft(d: LogDraft) {
+    if (d.editingId) setEditingId(d.editingId);
+    else setShowForm(true);
+  }
+  function discardDraft() {
+    const d = readDraft(projectId);
+    d?.photos.filter((p) => p.isNew).forEach((p) => void discardLogPhoto(projectId, p.key));
+    clearDraft(projectId);
+    setDraftNote(null);
+  }
+  const formOpen = showForm || !!editingId;
+
   const taskCounts = new Map<string, number>();
   for (const l of logs) taskCounts.set(l.taskNumber || NO_TASK, (taskCounts.get(l.taskNumber || NO_TASK) || 0) + 1);
   const visible = pickMode ? (task ? logs.filter((l) => l.taskNumber === task) : []) : multiTask && task ? logs.filter((l) => (task === NO_TASK ? !l.taskNumber : l.taskNumber === task)) : logs;
@@ -705,7 +863,43 @@ export default function LogSection({
         </div>
       )}
 
-      {showForm && !readOnly && !needsPick && <LogForm {...formProps} onDone={() => setShowForm(false)} />}
+      {draftNote && !readOnly && !needsPick && (draftNote.kind === "reloaded" ? formOpen : !formOpen) && (
+        <div style={{ border: "1px solid var(--active)", background: "var(--active-bg)", borderRadius: 8, padding: "10px 12px", marginBottom: 12, fontSize: "0.85rem" }}>
+          {draftNote.kind === "reloaded" ? (
+            <>White Board was updated, so this page reloaded. Your log is still here. Check it and press {draftNote.draft.editingId ? "Save Changes" : "Add"}.</>
+          ) : (
+            <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+              <span style={{ flex: 1, minWidth: 200 }}>
+                You have a daily log on this phone that wasn&apos;t saved
+                {draftNote.draft.date ? ` (${draftNote.draft.date}${draftNote.draft.foreman ? `, ${draftNote.draft.foreman}` : ""})` : ""}.
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  openDraft(draftNote.draft);
+                  setDraftNote(null);
+                }}
+                style={primaryBtnStyle}
+              >
+                Finish it
+              </button>
+              <button type="button" onClick={discardDraft} style={secondaryBtnStyle}>
+                Discard
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {showForm && !readOnly && !needsPick && (
+        <LogForm
+          {...formProps}
+          onDone={() => {
+            setShowForm(false);
+            setDraftNote(null);
+          }}
+        />
+      )}
 
       {isAdmin && sorted.length > 0 && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center", background: "var(--surface-2)", borderRadius: 8, padding: "10px 12px", marginBottom: 10, fontSize: "0.8rem" }}>
@@ -734,7 +928,15 @@ export default function LogSection({
       {sorted.length ? (
         sorted.map((l) => {
           if (editingId === l.id && !readOnly) {
-            return <LogForm key={l.id} {...formProps} initial={l} onDone={() => setEditingId(null)} />;
+            return <LogForm
+                key={l.id}
+                {...formProps}
+                initial={l}
+                onDone={() => {
+                  setEditingId(null);
+                  setDraftNote(null);
+                }}
+              />;
           }
           const li = l.lineItem ? lineItems.find((x) => x.itemNo === l.lineItem) : null;
           return (

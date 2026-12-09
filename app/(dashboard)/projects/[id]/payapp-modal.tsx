@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { parsePayAppFile, savePayApp } from "./payapp-actions";
+import { saveErrorText } from "@/lib/app-version";
 
 type ExistingItem = { itemNo: string; description: string | null; unit?: string | null; bidQty: string | number; unitPrice: string | number; baselineQty: string | number };
 type RowState = { itemNo: string; description: string; unit: string; bidQty: number; unitPrice: number; periodQty: number; stored: number; baselineQty: number };
@@ -92,7 +93,7 @@ export default function PayAppModal({
       );
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't save that pay application.");
+      setError(saveErrorText(e, "Couldn't save that pay application."));
       setSaving(false);
     }
   }

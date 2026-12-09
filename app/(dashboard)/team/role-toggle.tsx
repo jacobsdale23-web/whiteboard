@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { setRole } from "./actions";
+import { saveErrorText } from "@/lib/app-version";
 
 export default function RoleToggle({ userId, role, isSelf }: { userId: string; role: string; isSelf: boolean }) {
   const [pending, startTransition] = useTransition();
@@ -15,7 +16,7 @@ export default function RoleToggle({ userId, role, isSelf }: { userId: string; r
       try {
         await setRole(userId, isAdmin ? "member" : "admin");
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Couldn't update role.");
+        setError(saveErrorText(e, "Couldn't update role."));
       }
     });
   }

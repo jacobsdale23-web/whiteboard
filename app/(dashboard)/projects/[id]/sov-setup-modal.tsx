@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { saveSovItems } from "./payapp-actions";
+import { saveErrorText } from "@/lib/app-version";
 
 type ExistingItem = { itemNo: string; description: string | null; unit?: string | null; bidQty: string | number; unitPrice: string | number };
 type Row = { itemNo: string; description: string; unit: string; bidQty: string; unitPrice: string; saved: boolean };
@@ -65,7 +66,7 @@ export default function SovSetupModal({ projectId, existingItems, onClose }: { p
       }
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't save the line items.");
+      setError(saveErrorText(e, "Couldn't save the line items."));
       setSaving(false);
     }
   }

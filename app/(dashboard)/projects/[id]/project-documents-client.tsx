@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { PROJECT_FILE_KINDS, PROJECT_FILE_TYPES, MAX_PROJECT_FILE_MB } from "@/lib/project-files";
 import { requestProjectFileUpload, confirmProjectFileUpload, deleteProjectFile, getProjectFileDownloadUrl } from "./project-file-actions";
 import CollapsibleCard from "./collapsible-card";
+import { saveErrorMessage } from "@/lib/app-version";
 
 type ProjectFile = { id: string; kind: string; filename: string; fileSize: number; uploadedAt: string };
 
@@ -48,8 +49,8 @@ export default function ProjectDocumentsClient({ projectId, files }: { projectId
         if (inputRef.current) inputRef.current.value = "";
         router.refresh();
       }
-    } catch {
-      setError("Something went wrong with that upload. Please try again.");
+    } catch (e) {
+      setError(saveErrorMessage(e, "Something went wrong with that upload. Please try again."));
     } finally {
       setUploading(false);
     }
@@ -58,8 +59,8 @@ export default function ProjectDocumentsClient({ projectId, files }: { projectId
   async function handleDownload(id: string) {
     try {
       window.open(await getProjectFileDownloadUrl(projectId, id), "_blank");
-    } catch {
-      setError("Couldn't open that file.");
+    } catch (e) {
+      setError(saveErrorMessage(e, "Couldn't open that file."));
     }
   }
 

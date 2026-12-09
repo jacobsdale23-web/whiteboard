@@ -3,12 +3,22 @@
 import { Suspense, useActionState } from "react";
 import { useSearchParams } from "next/navigation";
 import { signInAction } from "./actions";
+import { isStaleVersionError, reloadForNewVersion, STALE_VERSION_MESSAGE } from "@/lib/app-version";
 
 type ActionState = { error?: string } | null;
 
 async function submit(_prev: ActionState, formData: FormData): Promise<ActionState> {
-  const result = await signInAction(formData);
-  return result ?? null;
+  try {
+    const result = await signInAction(formData);
+    return result ?? null;
+  } catch (e) {
+    // A sign-in page loaded before an update can't sign in until it reloads.
+    if (isStaleVersionError(e)) {
+      reloadForNewVersion();
+      return { error: STALE_VERSION_MESSAGE };
+    }
+    throw e; // includes the redirect after a good sign-in
+  }
 }
 
 function SignInForm() {

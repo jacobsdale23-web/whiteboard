@@ -5,6 +5,7 @@ import { MAX_PROJECT_FILE_MB } from "@/lib/project-files";
 import { isProposalNumber, linesTotal } from "@/lib/quotes";
 import { requestProjectFileUpload, confirmProjectFileUpload } from "./project-file-actions";
 import { saveQuote, scanQuoteFile } from "./quote-actions";
+import { saveErrorMessage, saveErrorText } from "@/lib/app-version";
 
 export type QuoteRow = {
   id: string;
@@ -76,8 +77,8 @@ export default function QuoteModal({ projectId, customer, quote, onClose }: { pr
       if (scan.total != null) setTotal(String(scan.total));
       if (scan.lines?.length) setLines(scan.lines.map((l) => ({ description: l.description, qty: String(l.qty), amount: String(l.amount) })));
       setNote("Filled in from the PDF. Check it against the quote before saving.");
-    } catch {
-      setError("Something went wrong reading that file. You can type the details in instead.");
+    } catch (e) {
+      setError(saveErrorMessage(e, "Something went wrong reading that file. You can type the details in instead."));
     } finally {
       setBusy("");
       if (inputRef.current) inputRef.current.value = "";
@@ -97,7 +98,7 @@ export default function QuoteModal({ projectId, customer, quote, onClose }: { pr
       }
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't save the quote.");
+      setError(saveErrorText(e, "Couldn't save the quote."));
       setBusy("");
     }
   }

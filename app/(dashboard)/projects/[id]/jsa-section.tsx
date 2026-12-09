@@ -2,6 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import { addJsa, deleteJsa, acknowledgeJsa } from "./jsa-actions";
+import { saveErrorMessage } from "@/lib/app-version";
 import CollapsibleCard from "./collapsible-card";
 import { improveDescription } from "./ai-actions";
 import { TASK_TYPES, PPE_ITEMS, HAZARD_LIBRARY } from "@/lib/jsa-library";
@@ -44,6 +45,8 @@ export default function JsaSection({
   const [suggestion, setSuggestion] = useState("");
   const [improving, setImproving] = useState(false);
   const [aiError, setAiError] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
   const hazardsRef = useRef<HTMLTextAreaElement>(null);
   const sorted = jsas.slice().sort((a, b) => b.date.localeCompare(a.date));
   const usual = usualCrews[foreman.trim().toLowerCase()] || [];
@@ -56,6 +59,7 @@ export default function JsaSection({
     setHazards("");
     setSuggestion("");
     setAiError("");
+    setError("");
   }
 
   async function improve() {
@@ -112,9 +116,20 @@ export default function JsaSection({
 
       {showForm && !readOnly && (
         <form
-          action={async (fd) => {
-            await addJsa(projectId, fd);
-            resetForm();
+          onSubmit={async (e) => {
+            // Not a form action: a failed save must leave everything as typed (a form action clears the fields).
+            e.preventDefault();
+            const fd = new FormData(e.currentTarget);
+            setError("");
+            setSaving(true);
+            try {
+              await addJsa(projectId, fd);
+              resetForm();
+            } catch (err) {
+              setError(saveErrorMessage(err, "Couldn't save the JSA. Please try again."));
+            } finally {
+              setSaving(false);
+            }
           }}
           style={{ marginBottom: 18, borderBottom: "1px solid var(--border)", paddingBottom: 16 }}
         >
@@ -263,12 +278,13 @@ export default function JsaSection({
             + Add Crew Member
           </button>
 
+          {error && <p style={{ color: "var(--danger)", fontSize: "0.85rem", marginBottom: 10 }}>{error}</p>}
           <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
             <button type="button" onClick={resetForm} style={secondaryBtnStyle}>
               Cancel
             </button>
-            <button type="submit" style={primaryBtnStyle}>
-              Submit JSA
+            <button type="submit" disabled={saving} style={primaryBtnStyle}>
+              {saving ? "Saving…" : "Submit JSA"}
             </button>
           </div>
         </form>

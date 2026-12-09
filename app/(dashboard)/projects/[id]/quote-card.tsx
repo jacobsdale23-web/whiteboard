@@ -12,6 +12,7 @@ import { downloadQbInvoicePdf } from "./quickbooks-actions";
 import { qbInvoiceLink } from "@/lib/qb-invoice";
 import QbHelp from "./qb-help";
 import CollapsibleCard from "./collapsible-card";
+import { saveErrorMessage, saveErrorText } from "@/lib/app-version";
 
 type CardLog = { id: string; date: string; foreman: string | null; description: string | null; scopeChange: boolean };
 
@@ -36,8 +37,8 @@ export default function QuoteCard({ projectId, customer, jobStatus, qb, quotes, 
   async function openPdf(fileId: string) {
     try {
       window.open(await getProjectFileDownloadUrl(projectId, fileId), "_blank");
-    } catch {
-      setError("Couldn't open that file.");
+    } catch (e) {
+      setError(saveErrorMessage(e, "Couldn't open that file."));
     }
   }
 
@@ -147,8 +148,8 @@ function QuoteBlock({
       const res = await downloadQbInvoicePdf(projectId, q.qbInvoiceId!);
       if (res.error || !res.base64 || !res.filename) setError(res.error || "Couldn't get the PDF.");
       else downloadBase64(res.filename, res.base64);
-    } catch {
-      setError("Couldn't get the PDF from QuickBooks. Open the invoice there instead.");
+    } catch (e) {
+      setError(saveErrorMessage(e, "Couldn't get the PDF from QuickBooks. Open the invoice there instead."));
     } finally {
       setBusy(false);
     }
@@ -176,7 +177,7 @@ function QuoteBlock({
       if (res.error) setError(res.error);
       else setRecording(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong. Please try again.");
+      setError(saveErrorText(e, "Something went wrong. Please try again."));
     } finally {
       setBusy(false);
     }

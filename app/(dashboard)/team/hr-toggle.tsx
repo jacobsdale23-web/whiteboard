@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { setHR } from "./actions";
+import { saveErrorText } from "@/lib/app-version";
 
 export default function HrToggle({ userId, isHR }: { userId: string; isHR: boolean }) {
   const [pending, startTransition] = useTransition();
@@ -13,7 +14,7 @@ export default function HrToggle({ userId, isHR }: { userId: string; isHR: boole
       try {
         await setHR(userId, !isHR);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Couldn't update HR access.");
+        setError(saveErrorText(e, "Couldn't update HR access."));
       }
     });
   }

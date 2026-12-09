@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { deleteDrugTest, getHrDocumentUrl, requestHrUpload, saveDrugTest } from "./actions";
 import { PENDING_STATUSES, SUBSTANCES, TEST_STATUSES, TEST_TYPES, substanceLabel, testStatusLabel, testTypeLabel } from "@/lib/hr";
 import { btn, chip, dangerBtn, grid2, input, label, primaryBtn, td, th, type Tone } from "./hr-styles";
+import { saveErrorMessage } from "@/lib/app-version";
 
 export type TestRow = {
   id: string;
@@ -69,8 +70,8 @@ export default function DrugTests({ subject, tests, defaultType }: { subject: { 
       if (res.error) return setError(res.error);
       close();
       router.refresh();
-    } catch {
-      setError("Couldn't save that test. Please try again.");
+    } catch (e) {
+      setError(saveErrorMessage(e, "Couldn't save that test. Please try again."));
     } finally {
       setBusy(false);
     }

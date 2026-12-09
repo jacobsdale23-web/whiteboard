@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { requestInvoiceUpload, addTicketCost, getInvoiceUrl, deleteTicketCost } from "./cost-actions";
+import { saveErrorMessage } from "@/lib/app-version";
 
 export type PartCost = {
   id: string;
@@ -50,8 +51,8 @@ export default function TicketParts({ ticketId, costs, currentUserId, isAdmin }:
       if (fileRef.current) fileRef.current.value = "";
       setOpen(false);
       router.refresh();
-    } catch {
-      setError("Couldn't save that invoice. Please try again.");
+    } catch (e) {
+      setError(saveErrorMessage(e, "Couldn't save that invoice. Please try again."));
     } finally {
       setBusy(false);
     }

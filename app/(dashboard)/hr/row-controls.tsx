@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { deleteCandidate, deleteEmployee, hireCandidate, importFromCrew, setCandidateStage } from "./actions";
 import { CANDIDATE_STAGES, today } from "@/lib/hr";
 import { btn, dangerBtn, grid2, input, label, primaryBtn } from "./hr-styles";
+import { saveErrorMessage } from "@/lib/app-version";
 
 export function StageSelect({ id, stage, locked }: { id: string; stage: string; locked: boolean }) {
   const router = useRouter();
@@ -56,8 +57,8 @@ export function HirePanel({ candidateId, position, cleared }: { candidateId: str
         return;
       }
       router.push(`/hr/employees/${res.id}`);
-    } catch {
-      setError("Couldn't complete the hire. Please try again.");
+    } catch (e) {
+      setError(saveErrorMessage(e, "Couldn't complete the hire. Please try again."));
     } finally {
       setBusy(false);
     }

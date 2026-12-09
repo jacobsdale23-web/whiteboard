@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { updateEquipmentTicket } from "./actions";
+import { saveErrorMessage } from "@/lib/app-version";
 
 export default function TicketControls({ id, status }: { id: string; status: string }) {
   const router = useRouter();
@@ -25,8 +26,8 @@ export default function TicketControls({ id, status }: { id: string; status: str
         setNote("");
         setSaved(true);
         router.refresh();
-      } catch {
-        setError("Couldn't save. Please try again.");
+      } catch (e) {
+        setError(saveErrorMessage(e, "Couldn't save. Please try again."));
       }
     });
   }
