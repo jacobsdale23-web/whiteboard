@@ -99,8 +99,8 @@ const allCustomers = (companyId: string) => paged<QbCustomer>(companyId, "select
 
 // Status and dates come from the Projects API (the same ones the Projects page shows). Best effort: when it can't be
 // read, the status and dates already in qb_jobs are kept.
-const PROJECTS_QUERY = `query Projects($first: PositiveInt!, $after: String, $filter: ProjectManagement_ProjectFilter!) {
-  projectManagementProjects(first: $first, after: $after, filter: $filter) {
+const PROJECTS_QUERY = `query Projects($first: PositiveInt!, $after: String, $filter: ProjectManagement_ProjectFilter!, $orderBy: [ProjectManagement_OrderBy!]) {
+  projectManagementProjects(first: $first, after: $after, filter: $filter, orderBy: $orderBy) {
     edges { node { id name status startDate dueDate completedDate } }
     pageInfo { hasNextPage endCursor }
   }
@@ -116,6 +116,7 @@ async function projectStatuses(companyId: string, realmId: string): Promise<Map<
       first: 100,
       ...(after ? { after } : {}),
       filter: {},
+      orderBy: ["DUE_DATE_DESC"],
     });
     const conn = res.data.projectManagementProjects;
     for (const { node } of conn?.edges || []) {

@@ -8,3 +8,5 @@ node_modules
 IT-REQUEST-nodejs-allowlist.md
 
 *.tsbuildinfo
+.vercel
+.env*
