@@ -151,7 +151,7 @@ function CompanyBlock({ c, dryRun }: { c: CompanyReport; dryRun: boolean }) {
             <table style={{ width: "100%", fontSize: "0.8rem", borderCollapse: "collapse", marginTop: 6 }}>
               <thead>
                 <tr style={{ textAlign: "left", color: "var(--muted)" }}>
-                  {["Job", "Status", "Income", "Expenses", "Labor", "Cost", "Hours", "Before: income / cost"].map((h) => <th key={h} style={cell}>{h}</th>)}
+                  {["Job", "Status", "Income", "Cost", "Hours", "Before: income / cost"].map((h) => <th key={h} style={cell}>{h}</th>)}
                 </tr>
               </thead>
               <tbody>
@@ -160,8 +160,6 @@ function CompanyBlock({ c, dryRun }: { c: CompanyReport; dryRun: boolean }) {
                     <td style={cell}><Mono>{j.number}</Mono> {j.name}</td>
                     <td style={cell}>{j.status || ""}</td>
                     <td style={cell}>{money(j.income)}</td>
-                    <td style={cell}>{money(j.expense)}</td>
-                    <td style={cell}>{money(j.labor)}</td>
                     <td style={cell}>{money(j.cost)}</td>
                     <td style={cell}>{j.hours ?? ""}</td>
                     <td style={cell}>{j.prevIncome == null ? "new" : `${money(j.prevIncome)} / ${money(j.prevCost || 0)}`}</td>

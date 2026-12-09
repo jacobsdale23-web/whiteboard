@@ -38,7 +38,7 @@ const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toLocaleDateS
 const msg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 const num = (v: unknown) => Number(v) || 0;
 
-export type JobRow = JobTotals & { expense: number; labor: number; unratedHours: number; prevIncome: number | null; prevCost: number | null; isProject: boolean | null };
+export type JobRow = JobTotals & { expense: number; prevIncome: number | null; prevCost: number | null; isProject: boolean | null };
 
 export type CompanyReport = {
   companyId: string;
@@ -115,7 +115,7 @@ async function projectStatuses(companyId: string, realmId: string): Promise<Map<
     const res: { data: { projectManagementProjects?: { edges?: { node: ProjectNode }[]; pageInfo?: { hasNextPage?: boolean; endCursor?: string } } } } = await qbGraphql(companyId, "list projects", PROJECTS_QUERY, {
       first: 100,
       ...(after ? { after } : {}),
-      filter: { account: { id: realmId } },
+      filter: {},
     });
     const conn = res.data.projectManagementProjects;
     for (const { node } of conn?.edges || []) {
@@ -126,17 +126,6 @@ async function projectStatuses(companyId: string, realmId: string): Promise<Map<
     after = conn.pageInfo.endCursor;
   }
   return out;
-}
-
-async function workerRates(companyId: string, activities: QbTimeActivity[]): Promise<Map<string, number>> {
-  const rates = new Map<string, number>();
-  const emps = await paged<{ Id: string; CostRate?: number }>(companyId, "select * from Employee where Active in (true, false)", "Employee");
-  for (const e of emps) if (num(e.CostRate)) rates.set(`e${e.Id}`, num(e.CostRate));
-  if (activities.some((t) => t.VendorRef?.value)) {
-    const vendors = await paged<{ Id: string; CostRate?: number }>(companyId, "select * from Vendor where Active in (true, false)", "Vendor");
-    for (const v of vendors) if (num(v.CostRate)) rates.set(`v${v.Id}`, num(v.CostRate));
-  }
-  return rates;
 }
 
 // ---------- one company ----------
@@ -154,8 +143,13 @@ async function syncCompany(companyId: string, companyName: string, dryRun: boole
   const pnl = parsePnlByCustomer(
     await qbApi<QbReport>(companyId, "GET", `/reports/ProfitAndLoss?start_date=2015-01-01&end_date=${today()}&accounting_method=Accrual&summarize_column_by=Customers`)
   );
-  const activities = await paged<QbTimeActivity>(companyId, "select * from TimeActivity where TxnDate >= '2015-01-01'", "TimeActivity");
-  const labor = laborByCustomer(activities, await workerRates(companyId, activities));
+  // Hours only (the Projects page's time column). Cost is NOT hours x rate: checked 12/9/26 against the Projects page,
+  // Feliciana's job cost there equals the expenses (incl. payroll) posted to the job, 105 of 105 unchanged jobs to the
+  // dollar, and it has no hourly cost rates set. Adding rate-based labor would double-count payroll if rates were set.
+  // Feliciana only keeps this year's jobs, so its time is read from the start of last year.
+  const since = companyId === "fwi" ? `${Number(today().slice(0, 4)) - 1}-01-01` : "2015-01-01";
+  const activities = await paged<QbTimeActivity>(companyId, `select * from TimeActivity where TxnDate >= '${since}'`, "TimeActivity");
+  const labor = laborByCustomer(activities, new Map());
   let statuses = new Map<string, { status: string | null; start: string | null; end: string | null }>();
   try {
     statuses = await projectStatuses(companyId, conn.realmId);
@@ -188,10 +182,8 @@ async function syncCompany(companyId: string, companyName: string, dryRun: boole
       end: st?.end ?? null,
       income: p.income,
       expense: p.expense,
-      labor: l.labor,
-      cost: Math.round((p.expense + l.labor) * 100) / 100,
+      cost: p.expense,
       hours: l.hours || null,
-      unratedHours: l.unratedHours,
       prevIncome: was ? was.income : null,
       prevCost: was ? was.cost : null,
       isProject: typeof c.IsProject === "boolean" ? c.IsProject : null,
@@ -203,28 +195,26 @@ async function syncCompany(companyId: string, companyName: string, dryRun: boole
   r.jobs = rows;
   r.changes = biggestChanges(prev, rows);
   r.costOverIncome = costOverIncome(rows).map((j) => ({ number: j.number, name: j.name, income: j.income, cost: j.cost }));
-  const unrated = rows.reduce((s, j) => s + j.unratedHours, 0);
-  if (unrated > 0) r.warnings.push(`${Math.round(unrated)} hour(s) of time have no hourly cost rate in QuickBooks, so they add $0 to cost (as on the Projects page).`);
 
   if (!dryRun) {
     // Only qb_jobs. Status and dates fall back to what is stored when QuickBooks didn't give them.
-    for (const j of rows) {
-      const values = { companyId, projectNumber: j.number, name: j.name, customer: j.customer, status: j.status, startDate: j.start, endDate: j.end, income: String(j.income), cost: String(j.cost), hours: j.hours == null ? null : String(j.hours), syncedAt: new Date() };
+    const now = new Date();
+    for (let i = 0; i < rows.length; i += 200) {
       await db
         .insert(qbJobs)
-        .values(values)
+        .values(rows.slice(i, i + 200).map((j) => ({ companyId, projectNumber: j.number, name: j.name, customer: j.customer, status: j.status, startDate: j.start, endDate: j.end, income: String(j.income), cost: String(j.cost), hours: j.hours == null ? null : String(j.hours), syncedAt: now })))
         .onConflictDoUpdate({
           target: [qbJobs.companyId, qbJobs.projectNumber],
           set: {
-            name: values.name,
-            customer: values.customer,
-            status: sql`coalesce(${values.status}, ${qbJobs.status})`,
-            startDate: sql`coalesce(${values.startDate}, ${qbJobs.startDate})`,
-            endDate: sql`coalesce(${values.endDate}, ${qbJobs.endDate})`,
-            income: values.income,
-            cost: values.cost,
-            hours: values.hours,
-            syncedAt: values.syncedAt,
+            name: sql`excluded.name`,
+            customer: sql`excluded.customer`,
+            status: sql`coalesce(excluded.status, ${qbJobs.status})`,
+            startDate: sql`coalesce(excluded.start_date, ${qbJobs.startDate})`,
+            endDate: sql`coalesce(excluded.end_date, ${qbJobs.endDate})`,
+            income: sql`excluded.income`,
+            cost: sql`excluded.cost`,
+            hours: sql`excluded.hours`,
+            syncedAt: sql`excluded.synced_at`,
           },
         });
     }
@@ -347,9 +337,18 @@ async function syncInvoices(companyId: string, byId: Map<string, QbCustomer>, dr
     .filter((i) => i.no);
 
   if (!dryRun) {
-    for (const i of invoices) {
-      const v = { companyId, invoiceNo: i.no, projectNumber: jobNumberOf(i.customer), customer: i.customer, txnDate: i.date || null, amount: String(i.amount), balance: String(i.balance), memo: i.text.replace(/\s+/g, " ").trim().slice(0, 400) || null, link: i.link, syncedAt: new Date() };
-      await db.insert(qbInvoices).values(v).onConflictDoUpdate({ target: [qbInvoices.companyId, qbInvoices.invoiceNo], set: { projectNumber: v.projectNumber, customer: v.customer, txnDate: v.txnDate, amount: v.amount, balance: v.balance, memo: v.memo, link: v.link, syncedAt: v.syncedAt } });
+    // One row per invoice number (QuickBooks allows duplicates; the last read wins, as the old script's upsert did).
+    const byNo = new Map(invoices.map((i) => [i.no, i]));
+    const all = [...byNo.values()];
+    const now = new Date();
+    for (let k = 0; k < all.length; k += 200) {
+      await db
+        .insert(qbInvoices)
+        .values(all.slice(k, k + 200).map((i) => ({ companyId, invoiceNo: i.no, projectNumber: jobNumberOf(i.customer), customer: i.customer, txnDate: i.date || null, amount: String(i.amount), balance: String(i.balance), memo: i.text.replace(/\s+/g, " ").trim().slice(0, 400) || null, link: i.link, syncedAt: now })))
+        .onConflictDoUpdate({
+          target: [qbInvoices.companyId, qbInvoices.invoiceNo],
+          set: { projectNumber: sql`excluded.project_number`, customer: sql`excluded.customer`, txnDate: sql`excluded.txn_date`, amount: sql`excluded.amount`, balance: sql`excluded.balance`, memo: sql`excluded.memo`, link: sql`excluded.link`, syncedAt: sql`excluded.synced_at` },
+        });
     }
   }
 
