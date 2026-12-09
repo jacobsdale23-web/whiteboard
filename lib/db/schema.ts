@@ -634,6 +634,19 @@ export const qbInvoices = pgTable(
   (t) => [primaryKey({ columns: [t.companyId, t.invoiceNo] })]
 );
 
+// One run of the twice-weekly QuickBooks check (app/api/cron/qb-sync, or "Run now" on /qb-check). `report` is the
+// whole result (lib/qb-sync.ts SyncReport), shown on the QuickBooks check page. Created by
+// scripts/add-qb-sync-runs.mjs (and, if that wasn't run, by the first run itself).
+export const qbSyncRuns = pgTable("qb_sync_runs", {
+  id: text("id").primaryKey(),
+  startedAt: timestamp("started_at").defaultNow().notNull(),
+  finishedAt: timestamp("finished_at"),
+  trigger: text("trigger").notNull(), // "cron" | "manual"
+  dryRun: boolean("dry_run").notNull().default(false),
+  ok: boolean("ok").notNull().default(false),
+  report: jsonb("report"),
+});
+
 // O&M field report: one per job a crew does, with only the sections that kind of job needs (see lib/om-report.ts).
 // `data` holds the answers by field key; photos are private-bucket keys with a caption.
 export const omReports = pgTable("om_reports", {

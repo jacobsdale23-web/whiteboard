@@ -9,17 +9,32 @@ import { getConnection, qbConfig } from "@/lib/quickbooks";
 import { listQbJobs } from "@/lib/qb-jobs";
 import { compareJobs, nextProjectNumber } from "@/lib/qb-compare";
 import CheckView from "./check-view";
+import SyncReportView from "./sync-report";
+import { latestQbSyncRuns, type SyncReport } from "@/lib/qb-sync";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 300; // "Run now" runs the whole QuickBooks check
 
 export default async function QbCheckPage() {
   const current = await getSessionAndProfile();
   if (current?.profile.role !== "admin") redirect("/board");
   const company = await requireCompany();
 
+  const runs = (await latestQbSyncRuns(5)).map((r) => ({
+    id: r.id,
+    startedAt: r.startedAt.toISOString(),
+    finishedAt: r.finishedAt ? r.finishedAt.toISOString() : null,
+    trigger: r.trigger,
+    dryRun: r.dryRun,
+    ok: r.ok,
+    report: (r.report as SyncReport | null) ?? null,
+  }));
+  const syncView = <SyncReportView runs={runs} companyId={company.id} />;
+
   const box = (children: React.ReactNode) => (
     <section>
       <h2 style={{ marginBottom: 8 }}>QuickBooks check</h2>
+      {syncView}
       {children}
     </section>
   );
@@ -58,6 +73,8 @@ export default async function QbCheckPage() {
       <p style={{ color: "var(--muted)", fontSize: "0.85rem", marginBottom: 16 }}>
         Feliciana Welders · compares White Board&apos;s jobs with QuickBooks&apos; numbered jobs, live. <Link href="/board" style={{ textDecoration: "underline" }}>Back to Board</Link>
       </p>
+      {syncView}
+      <h3 style={{ fontSize: "1.05rem", marginBottom: 10 }}>Live job-number check</h3>
       {error ? (
         <p style={{ color: "var(--danger)" }}>{error}</p>
       ) : (

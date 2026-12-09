@@ -210,6 +210,19 @@ export async function qbInvoicePdf(companyId: string, invoiceId: string): Promis
   return Buffer.from(await res.arrayBuffer());
 }
 
+// The PDF QuickBooks renders for an estimate (quote), as its Print or download gives. Read-only.
+export async function qbEstimatePdf(companyId: string, estimateId: string): Promise<Buffer> {
+  if (!/^\d+$/.test(estimateId)) throw new QbError("That isn't a QuickBooks estimate id.");
+  const { token, realmId } = await accessToken(companyId);
+  const res = await fetch(`${qbConfig().apiBase}/v3/company/${realmId}/estimate/${estimateId}/pdf?minorversion=${MINOR_VERSION}`, {
+    headers: { Authorization: `Bearer ${token}`, Accept: "application/pdf" },
+  });
+  const tid = intuitTid(res);
+  logQbCall({ op: "estimate pdf", method: "GET", path: `/estimate/${estimateId}/pdf`, status: res.status, tid });
+  if (!res.ok) throw new QbError(`QuickBooks wouldn't give the quote PDF (${res.status}).${refNote(tid)}`);
+  return Buffer.from(await res.arrayBuffer());
+}
+
 // QuickBooks query language; single quotes in values are escaped with a backslash.
 export const qbQuote = (s: string) => s.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 

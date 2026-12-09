@@ -103,3 +103,20 @@ export async function createJobInQuickBooks(projectId: string): Promise<CheckRes
     return { error: e instanceof Error ? e.message : "Couldn't create that job in QuickBooks." };
   }
 }
+
+// "Run now" / "Preview" on the page: the same check the Monday/Friday cron runs, for every connected company.
+// Preview reads QuickBooks and reports without writing anything in White Board. Neither ever changes QuickBooks.
+export async function runQbSyncNow(dryRun: boolean): Promise<CheckResult> {
+  try {
+    const current = await getSessionAndProfile();
+    if (current?.profile.role !== "admin") return { error: "Only admins can do this." };
+    const { runQbSync } = await import("@/lib/qb-sync");
+    const report = await runQbSync({ trigger: "manual", dryRun });
+    revalidatePath("/qb-check");
+    const errs = report.companies.filter((c) => c.error).map((c) => `${c.companyName}: ${c.error}`);
+    if (errs.length) return { error: `The check ran, with errors. ${errs.join(" ")}` };
+    return { message: dryRun ? "Preview done (nothing was saved). Results are below." : "Check done. Results are below." };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "The check failed." };
+  }
+}
